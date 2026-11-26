@@ -1,19 +1,19 @@
-# File Station 参考手册 05 — ACL 权限管理
+# File Station Reference 05 — ACL Permission Management
 
-> 接口基础 URL：`http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
+> Base API URL: `http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
 
 ---
 
-## 1. 获取文件/文件夹 ACL 权限（get_acl_privilege）
+## 1. Get File/Folder ACL Permissions (get_acl_privilege)
 
-### 请求
+### Request
 ```bash
 GET ?func=get_acl_privilege
   &sid=${sid}
-  &path=${完整路径}
+  &path=${full_path}
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -34,7 +34,7 @@ GET ?func=get_acl_privilege
           "delete": 0,
           "change_perm": 0
         },
-        "inherit": 1                // 1=继承父级ACL
+        "inherit": 1                // 1=inherit the parent ACL
       },
       {
         "type": "group",
@@ -55,20 +55,20 @@ GET ?func=get_acl_privilege
 
 ---
 
-## 2. 设置 ACL 权限（set_acl_privilege）
+## 2. Set ACL Permissions (set_acl_privilege)
 
-### 请求
+### Request
 ```bash
 POST ?func=set_acl_privilege
   &sid=${sid}
-  &path=${完整路径}
+  &path=${full_path}
 
 POST Body (JSON):
 {
   "owner": "admin",
   "group": "administrators",
   "unix_privilege": "rwxr-xr-x",
-  "apply_to_children": 1,          // 1=递归应用到子文件夹；0=仅当前
+  "apply_to_children": 1,          // 1=apply recursively to subfolders; 0=current only
   "acl_list": [
     {
       "type": "user",
@@ -86,26 +86,26 @@ POST Body (JSON):
 }
 ```
 
-### 返回
+### Response
 ```json
 { "status": 1 }
 ```
 
 ---
 
-## 3. 获取可设置权限的用户/组列表（get_user_group_list）
+## 3. Get the List of Users/Groups That Can Be Assigned Permissions (get_user_group_list)
 
-> 列出所有可分配 ACL 的用户和用户组。
+> List all users and user groups that can be assigned an ACL.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_user_group_list
   &sid=${sid}
-  &path=${完整路径}
-  &type=${0/1/2/3}    # 0=仅用户；1=仅组；2=用户+组；3=全部（含everyone）
+  &path=${full_path}
+  &type=${0/1/2/3}    # 0=users only; 1=groups only; 2=users + groups; 3=all (including everyone)
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -128,70 +128,70 @@ GET ?func=get_user_group_list
 
 ---
 
-## 4. 设置文件所有者（set_owner）
+## 4. Set the File Owner (set_owner)
 
-### 请求
+### Request
 ```bash
 GET ?func=set_owner
   &sid=${sid}
-  &path=${完整路径}
-  &owner=${用户名}
-  &group=${组名}
-  &apply_to_children=${0/1}   # 1=递归
+  &path=${full_path}
+  &owner=${username}
+  &group=${group_name}
+  &apply_to_children=${0/1}   # 1=recursive
 ```
 
-### 返回
+### Response
 ```json
 { "status": 1 }
 ```
 
 ---
 
-## 5. Unix 权限字符串说明
+## 5. Unix Permission String Reference
 
 ```text
 rwxrwxrwx
-│││││││││└── 其他用户：执行
-││││││││└─── 其他用户：写
-│││││││└──── 其他用户：读
-││││││└───── 组：执行
-│││││└────── 组：写
-││││└─────── 组：读
-│││└──────── 所有者：执行
-││└───────── 所有者：写
-│└────────── 所有者：读
+│││││││││└── Others: execute
+││││││││└─── Others: write
+│││││││└──── Others: read
+││││││└───── Group: execute
+│││││└────── Group: write
+││││└─────── Group: read
+│││└──────── Owner: execute
+││└───────── Owner: write
+│└────────── Owner: read
 ```
 
-**常用权限值**
+**Common permission values**
 
-| 字符串 | 八进制 | 说明 |
+| String | Octal | Description |
 |--------|--------|------|
-| `rwxr-xr-x` | 755 | 目录标准（所有者完全控制，其他只读执行） |
-| `rw-r--r--` | 644 | 文件标准（所有者读写，其他只读） |
-| `rwx------` | 700 | 私有目录（仅所有者） |
-| `rwxrwxr-x` | 775 | 组协作目录 |
-| `rw-rw-r--` | 664 | 组协作文件 |
+| `rwxr-xr-x` | 755 | Standard for directories (owner has full control, others read and execute only) |
+| `rw-r--r--` | 644 | Standard for files (owner read/write, others read-only) |
+| `rwx------` | 700 | Private directory (owner only) |
+| `rwxrwxr-x` | 775 | Group collaboration directory |
+| `rw-rw-r--` | 664 | Group collaboration file |
 
 ---
 
-## 6. ACL 权限字段含义
+## 6. ACL Permission Field Meanings
 
-| 字段 | 值 | 说明 |
+| Field | Value | Description |
 |------|----|------|
-| `read` | 0/1 | 读取文件/列出目录内容 |
-| `write` | 0/1 | 写入/修改/创建文件 |
-| `execute` | 0/1 | 执行/进入目录 |
-| `delete` | 0/1 | 删除文件/子目录 |
-| `change_perm` | 0/1 | 修改权限 |
-| `inherit` | 0/1 | 是否从父级继承 |
+| `read` | 0/1 | Read a file / list directory contents |
+| `write` | 0/1 | Write/modify/create files |
+| `execute` | 0/1 | Execute / enter a directory |
+| `delete` | 0/1 | Delete files/subdirectories |
+| `change_perm` | 0/1 | Change permissions |
+| `inherit` | 0/1 | Whether to inherit from the parent |
 
 ---
 
-## 7. Python 权限管理示例
+## 7. Python Permission Management Example
 
 ```python
 def get_file_permissions(host, sid, path):
-    """获取文件权限"""
+    """Get file permissions"""
     resp = requests.get(
         f"http://{host}:8080/cgi-bin/filemanager/utilRequest.cgi",
         params={'func': 'get_acl_privilege', 'sid': sid, 'path': path}
@@ -199,7 +199,7 @@ def get_file_permissions(host, sid, path):
     return resp.json()
 
 def set_read_only_for_user(host, sid, path, username):
-    """设置某用户对文件/夹只有只读权限"""
+    """Give a user read-only permission on a file/folder"""
     url = f"http://{host}:8080/cgi-bin/filemanager/utilRequest.cgi"
     params = {'func': 'set_acl_privilege', 'sid': sid, 'path': path}
     body = {

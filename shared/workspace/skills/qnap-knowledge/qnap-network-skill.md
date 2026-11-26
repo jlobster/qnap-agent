@@ -1,16 +1,16 @@
 ---
 name: qnap-network
-description: QNAP QTS 的网络状态、端口、DNS、服务监听、连接诊断、SMB/NFS/FTP 服务排查、远程访问方案及 VPN 配置。
+description: QNAP QTS network status, ports, DNS, service listening, connectivity diagnosis, SMB/NFS/FTP service troubleshooting, remote access options, and VPN configuration.
 ---
 
-# QNAP 网络管理与诊断
+# QNAP Network Management and Diagnostics
 
-> 适用范围：QTS 5.x 网络配置、连接诊断、服务端口
-> 适用场景：网络故障排查、端口查询、连接测试、远程访问配置
+> Scope: QTS 5.x network configuration, connectivity diagnosis, service ports
+> Use cases: network troubleshooting, port queries, connection tests, remote access configuration
 
 ---
 
-## 一、网络状态查询
+## 1. Querying Network Status
 
 ```sh
 ip addr show
@@ -19,13 +19,13 @@ ip addr show eth0
 ethtool eth0 2>/dev/null | grep -E 'Speed|Duplex|Link'
 cat /etc/resolv.conf
 cat /etc/hosts
-cat /proc/net/bonding/bond0 2>/dev/null   # 链路聚合状态
+cat /proc/net/bonding/bond0 2>/dev/null   # link aggregation status
 ip -s link show
 ```
 
 ---
 
-## 二、端口与服务查询
+## 2. Querying Ports and Services
 
 ```sh
 netstat -tlnp 2>/dev/null || ss -tlnp
@@ -37,7 +37,7 @@ docker ps --format "{{.Names}}: {{.Ports}}"
 
 ---
 
-## 三、连通性测试
+## 3. Connectivity Tests
 
 ```sh
 ping -c 4 8.8.8.8
@@ -50,7 +50,7 @@ nc -zv 192.168.1.100 22 2>&1
 
 ---
 
-## 四、QNAP 网络配置文件
+## 4. QNAP Network Configuration Files
 
 ```sh
 cat /etc/config/network.conf
@@ -63,14 +63,14 @@ cat /etc/config/network.conf
 
 ---
 
-## 五、常用服务端口速查
+## 5. Common Service Port Quick Reference
 
-| 服务 | 默认端口 | 协议 |
+| Service | Default port | Protocol |
 |---|---|---|
-| QTS Web 管理 | 8080 / 443 | TCP |
+| QTS web administration | 8080 / 443 | TCP |
 | SSH | 22 | TCP |
 | FTP | 21 | TCP |
-| FTP 被动模式 | 55536-56559 | TCP |
+| FTP passive mode | 55536-56559 | TCP |
 | Samba/SMB | 445 | TCP |
 | NFS | 2049 | TCP/UDP |
 | NFS rpcbind | 111 | TCP/UDP |
@@ -86,20 +86,20 @@ cat /etc/config/network.conf
 
 ---
 
-## 六、防火墙状态查询（只读）
+## 6. Querying Firewall Status (read-only)
 
 ```sh
 iptables -L -n -v 2>/dev/null
 iptables -L INPUT -n -v 2>/dev/null
 iptables -t nat -L -n -v 2>/dev/null
-# 禁止执行 iptables -F
+# Never run iptables -F
 ```
 
 ---
 
-## 七、SMB / Samba 排查
+## 7. SMB / Samba Troubleshooting
 
-### 7.1 服务状态
+### 7.1 Service status
 
 ```sh
 /etc/init.d/smbd status 2>/dev/null
@@ -109,65 +109,65 @@ testparm 2>/dev/null | head -40
 grep -E '^\[|path|valid users|guest|writeable' /etc/config/smb.conf | head -60
 ```
 
-### 7.2 Windows 11 24H2 SMB 兼容性问题（高频故障，2024年10月后大量出现）
+### 7.2 Windows 11 24H2 SMB compatibility problems (frequent failure, widespread since October 2024)
 
-Windows 11 24H2 默认强制开启两项 SMB 安全策略，导致大量 QNAP 用户突然无法访问共享或速度骤降。
+Windows 11 24H2 enforces two SMB security policies by default, causing many QNAP users to suddenly lose access to shares or see a sharp speed drop.
 
-**故障一：SMB 签名（Signing）导致速度从 100 MB/s 骤降到 10-15 MB/s**
+**Problem 1: SMB signing drops speed from 100 MB/s to 10-15 MB/s**
 
-诊断：
+Diagnosis:
 ```powershell
-# Windows 端执行（管理员 PowerShell）
+# Run on the Windows side (administrator PowerShell)
 Get-SmbClientConfiguration | Select RequireSecuritySignature
-# 如果返回 True，即为此问题
+# If it returns True, this is the problem
 ```
 
-修复方案 A（推荐，在 QNAP 侧启用签名支持）：
+Fix A (recommended, enable signing support on the QNAP side):
 ```text
-QTS GUI → 控制台 → 网络与文件服务 → Windows 共享（Samba）
-→ 高级设置 → SMB 签名 → 选择"如客户端要求则签名"
+QTS GUI → Control Panel → Network & File Services → Windows Sharing (Samba)
+→ Advanced Settings → SMB signing → choose "Sign if the client requires it"
 ```
 
-修复方案 B（Windows 端关闭强制签名，内网环境可接受）：
+Fix B (disable required signing on the Windows side, acceptable on an internal network):
 ```powershell
-# 管理员 PowerShell 执行
+# Run in an administrator PowerShell
 Set-SmbClientConfiguration -RequireSecuritySignature $false
 
-# 或通过注册表（立即生效，无需重启）
+# Or via the registry (takes effect immediately, no reboot needed)
 reg add "HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters" /v RequireSecuritySignature /t REG_DWORD /d 0 /f
 reg add "HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" /v RequireSecuritySignature /t REG_DWORD /d 0 /f
 ```
 
-**故障二：来宾账户回退禁用导致 Windows 11 Pro 完全无法连接（报错：网络路径未找到）**
+**Problem 2: guest accounts being disabled by default makes Windows 11 Pro completely unable to connect (error: network path not found)**
 
-诊断：
+Diagnosis:
 ```powershell
 Get-SmbClientConfiguration | Select EnableInsecureGuestLogons
-# 如果返回 False 且 NAS 使用来宾访问，即为此问题
+# If it returns False and the NAS uses guest access, this is the problem
 ```
 
-修复方案：
+Fix:
 ```powershell
 Set-SmbClientConfiguration -EnableInsecureGuestLogons $true
 ```
 
-**长期解决方案（最彻底）：** 在 QNAP 上为每个需要访问共享的用户创建独立账号，不依赖来宾访问。此方案完全兼容 Windows 11 24H2 的新安全策略，且更安全。
+**Long-term solution (the most thorough):** create a separate account on the QNAP for every user who needs to access shares, and do not rely on guest access. This is fully compatible with the new security policies in Windows 11 24H2 and is also more secure.
 
-**查询 Windows 版本号：**
+**Check the Windows version number:**
 ```text
-运行 → winver → 查看 Build 号，26100.x 即为 24H2
+Run → winver → check the Build number; 26100.x is 24H2
 ```
 
-### 7.3 其他 SMB 速度问题
+### 7.3 Other SMB speed problems
 
-- **SMB 协议版本**：确认 QNAP 启用 SMB3.1.1（控制台 → Samba → 最高协议版本）
-- **Jumbo Frame**：NAS、交换机、PC 三端 MTU 必须一致设为 9000，否则反而更慢
-- **小文件传输慢**：SMB 对小文件（<1MB）元数据开销大，无法避免；大量小文件场景可考虑 rsync 或 iSCSI
-- **Office 文件保存报 Access Denied**：通常是 Oplocks 冲突，可在 Samba 高级设置中关闭 Oplocks
+- **SMB protocol version**: confirm QNAP has SMB3.1.1 enabled (Control Panel → Samba → highest protocol version)
+- **Jumbo Frame**: the MTU on the NAS, the switch, and the PC must all be set to 9000, otherwise it ends up slower
+- **Slow small-file transfers**: SMB has heavy metadata overhead for small files (<1MB), which cannot be avoided; for many-small-file scenarios consider rsync or iSCSI
+- **Office files report Access Denied on save**: usually an Oplocks conflict; turn off Oplocks in the Samba advanced settings
 
 ---
 
-## 八、NFS 排查
+## 8. NFS Troubleshooting
 
 ```sh
 /etc/init.d/nfsd status 2>/dev/null
@@ -176,42 +176,42 @@ ss -tlnp | grep ':2049'
 exportfs -v 2>/dev/null
 cat /etc/config/nfs.conf 2>/dev/null
 
-# macOS 挂载必须加 resvport（否则权限拒绝）
-# sudo mount -t nfs -o resvport <NAS_IP>:/share/<共享名> /Volumes/mnt
+# Mounting from macOS must add resvport (otherwise permission denied)
+# sudo mount -t nfs -o resvport <NAS_IP>:/share/<share-name> /Volumes/mnt
 ```
 
-NFS 权限问题：QTS NFS 配置需开启"允许非标准端口连接"，macOS 默认使用特权端口（<1024）。
+NFS permission problem: the QTS NFS configuration needs "allow connections from non-standard ports" turned on, because macOS uses privileged ports (<1024) by default.
 
 ---
 
-## 九、远程访问方案
+## 9. Remote Access Options
 
-**核心原则：绝不直接将 NAS 管理端口（8080/443）暴露到公网，这是勒索病毒的首要入口。**
+**Core principle: never expose the NAS administration ports (8080/443) directly to the internet; this is the number-one entry point for ransomware.**
 
-| 方案 | 安全性 | 难度 | 说明 |
+| Option | Security | Difficulty | Description |
 |---|---|---|---|
-| **Tailscale** | ★★★★★ | 极低 | 零配置，无需端口转发，跨 CGNAT，个人免费 |
-| QVPN WireGuard | ★★★★★ | 中等 | 原生集成，只需一个 UDP 端口 |
-| ZeroTier | ★★★★ | 低 | 类 Tailscale，可自托管控制平面 |
-| QVPN OpenVPN | ★★★★ | 较复杂 | 兼容性广 |
-| myQNAPcloud Link | ★★★ | 极低 | QNAP 中继，速度受限，适合应急 |
-| 直接端口转发 | ★ | 极低 | **严禁，高风险** |
+| **Tailscale** | ★★★★★ | Very low | Zero configuration, no port forwarding, works across CGNAT, free for personal use |
+| QVPN WireGuard | ★★★★★ | Medium | Natively integrated, needs only one UDP port |
+| ZeroTier | ★★★★ | Low | Similar to Tailscale, the control plane can be self-hosted |
+| QVPN OpenVPN | ★★★★ | Fairly complex | Wide compatibility |
+| myQNAPcloud Link | ★★★ | Very low | QNAP relay, speed limited, suited to emergencies |
+| Direct port forwarding | ★ | Very low | **Strictly forbidden, high risk** |
 
-### 9.1 Tailscale 安装（最推荐的远程访问方案）
+### 9.1 Installing Tailscale (the most recommended remote access option)
 
-**方式 A — App Center 直装：**
+**Method A: install directly from App Center:**
 ```text
-App Center → Communications → Tailscale → 安装 → 打开 → Connect
-登录 Tailscale 账号后，NAS 加入 Tailnet，可从任何已授权设备访问
+App Center → Communications → Tailscale → Install → Open → Connect
+After signing in to your Tailscale account, the NAS joins the Tailnet and can be reached from any authorized device
 ```
 
-**方式 B — Docker 安装（支持 authkey 自动认证，适合无头配置）：**
+**Method B: install with Docker (supports authkey automatic authentication, good for headless setup):**
 ```yaml
 services:
   tailscale:
     image: tailscale/tailscale:stable
     container_name: tailscale
-    network_mode: host            # 关键：必须 host 模式，NAT 模式无效
+    network_mode: host            # Key: must be host mode, NAT mode does not work
     restart: unless-stopped
     volumes:
       - /share/tailscale/state:/var/lib/tailscale
@@ -220,22 +220,22 @@ services:
       - NET_ADMIN
       - NET_RAW
     environment:
-      - TS_AUTH_KEY=<从 Tailscale Admin Console → Settings → Keys 生成>
+      - TS_AUTH_KEY=<generate from Tailscale Admin Console → Settings → Keys>
       - TS_STATE_DIR=/var/lib/tailscale
 ```
 
-**Tailscale 使用要点：**
-- 容器模式的 `TS_AUTH_KEY` 支持 reusable key，避免每次重启重新认证
-- App Center 版可在 QTS 界面直接查看连接状态
-- 子网路由（Subnet Router）功能可让所有 Tailscale 设备访问整个内网，需 CLI 配置：
+**Tailscale usage notes:**
+- In container mode, `TS_AUTH_KEY` supports a reusable key, avoiding re-authentication on every restart
+- The App Center version lets you see the connection status directly in the QTS interface
+- The Subnet Router feature lets all Tailscale devices reach the whole internal network; it needs CLI configuration:
   ```sh
-  # 获取 Tailscale CLI 路径
+  # Get the Tailscale CLI path
   echo $(getcfg SHARE_DEF defVolMP -f /etc/config/def_share.info)/.qpkg/Tailscale/
-  # 启用子网路由
+  # Enable the subnet router
   <tailscale_path>/tailscale up --advertise-routes=192.168.1.0/24
   ```
 
-### 9.2 QVPN WireGuard 检查
+### 9.2 QVPN WireGuard check
 
 ```sh
 ss -ulnp | grep :51820
@@ -245,43 +245,43 @@ ls "${QPKG_DIR}" 2>/dev/null
 
 ---
 
-## 十、myQNAPcloud 安全配置
+## 10. myQNAPcloud Security Configuration
 
 ```sh
 /sbin/getcfg myQNAPcloud AutoRouterConfig -f /etc/config/uLinux.conf 2>/dev/null
 ```
 
-安全必做：关闭 myQNAPcloud 自动路由器配置（即关闭 UPnP 端口自动映射）。
+Must-do for security: turn off myQNAPcloud automatic router configuration (that is, turn off UPnP automatic port mapping).
 
 ---
 
-## 十一、HDD 待机（磁盘休眠）诊断
+## 11. HDD Standby (Disk Spin-Down) Diagnosis
 
-磁盘无法进入休眠的常见根源：
+Common root causes of disks not being able to spin down:
 
 ```sh
-# 查看哪些进程持续访问磁盘
+# See which processes keep accessing the disk
 lsof /share/CACHEDEV1_DATA/ 2>/dev/null | awk '{print $1}' | sort | uniq -c | sort -rn | head -10
 
-# 查看磁盘 I/O 活动
+# View disk I/O activity
 iostat -x 2 5
 ```
 
-已知持续唤醒磁盘的组件：Download Station、Music Station、Photo Station、NTP 同步、RAID 元数据守护进程、Docker 容器写日志。
+Components known to keep waking the disks: Download Station, Music Station, Photo Station, NTP sync, the RAID metadata daemon, Docker containers writing logs.
 
 ```sh
-# hdparm 设置较长待机时间（绕过 QTS GUI 设置有时不生效的问题）
-# -S251 约等于 5.5 小时
+# Set a longer standby time with hdparm (works around the QTS GUI setting sometimes not taking effect)
+# -S251 is about 5.5 hours
 hdparm -S251 /dev/sda
 hdparm -S251 /dev/sdb
-# 注意：QTS 后台进程可能覆盖此设置，重启后需重新设置
+# Note: QTS background processes may override this setting; set it again after a reboot
 ```
 
 ---
 
-## 十二、安全要求
+## 12. Safety Requirements
 
-- 网络查询：只读，无需确认
-- 修改网络配置：必须确认，错误配置可能导致 NAS 失联
-- 重启 smbd/nfsd：必须确认，会断开所有连接
-- 禁止 `iptables -F`
+- Network queries: read-only, no confirmation needed
+- Changing network configuration: must confirm, a wrong configuration can make the NAS unreachable
+- Restarting smbd/nfsd: must confirm, it disconnects all connections
+- Never run `iptables -F`

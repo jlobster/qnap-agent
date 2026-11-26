@@ -1,361 +1,361 @@
 ---
 name: qnap-entware
-description: QNAP QTS 上的 Entware 包管理器完整指南。包含利弊决策、安装方法、3500+ 可用软件包、agent 工具集成、常见故障排查。当 agent 需要某个工具但 tools/ 目录没有时，优先参考本文件。
+description: Complete guide to the Entware package manager on QNAP QTS. Covers the pros/cons decision, installation methods, 3500+ available packages, agent tool integration, and common troubleshooting. When the agent needs a tool that is not in the tools/ directory, consult this file first.
 ---
 
-# Entware — QTS 上的 Linux 工具生态
+# Entware — The Linux Tool Ecosystem on QTS
 
-> 适用范围：QTS 5.x / 4.5.x，所有架构（x86_64、aarch64、armv7）
+> Scope: QTS 5.x / 4.5.x, all architectures (x86_64, aarch64, armv7)
 
-> **权限说明：** 如果用户已安装 Entware 插件，则允许在 Entware 内部使用 `opkg`、`pip3` 等命令（用于更新 Entware 内的依赖包、插件包）。**仅限影响 `/opt/` 目录内部的操作，不影响 QTS 系统文件。**
+> **Permission note:** If the user has installed the Entware plugin, commands such as `opkg` and `pip3` are allowed inside Entware (to update dependency packages and plugin packages inside Entware). **Only operations that affect the inside of the `/opt/` directory are allowed; QTS system files must not be affected.**
 
 ---
 
-## 一、Entware 是什么
+## 1. What Is Entware
 
-Entware 是为嵌入式 Linux（路由器、NAS）设计的第三方软件包管理器，基于 OpenWrt 的 `opkg`，现有 **3500+ 可安装软件包**。
+Entware is a third-party package manager designed for embedded Linux (routers, NAS). It is based on OpenWrt's `opkg` and currently offers **3500+ installable packages**.
 
-它解决了 QTS 上最根本的工具缺失问题：
+It solves the most fundamental problem on QTS, the lack of tools:
 
 ```text
-QTS 内置工具（BusyBox）:  简化版 grep、sed、awk、find...功能有限
-Entware 工具:             GNU 完整版 grep、sed、awk、find + jq、python3、git、htop 等
+QTS built-in tools (BusyBox):  stripped-down grep, sed, awk, find... limited functionality
+Entware tools:                 full GNU grep, sed, awk, find + jq, python3, git, htop, etc.
 ```
 
-**与 tools/ 静态二进制方式的对比**：
+**Comparison with the tools/ static binary approach**:
 
-| 对比维度 | tools/ 静态二进制 | Entware opkg |
+| Dimension | tools/ static binaries | Entware opkg |
 |---|---|---|
-| 安装方式 | 手动 curl 下载单个文件 | `opkg install <包名>`，一条命令 |
-| 可用工具数量 | 有限（需要有人编译并上传静态版） | 3500+ 包（含大量无静态版的工具） |
-| 依赖管理 | 手动处理 | opkg 自动解决依赖 |
-| 版本更新 | 手动 | `opkg upgrade` |
-| Python 生态 | 无法支持 pip 包 | python3 + python3-pip，完整 pip 生态 |
-| 编译工具 | 无 | gcc、make、cmake（有限支持） |
-| 系统隔离 | 完全隔离（/share/）| 安装到 /opt/，与 QTS 系统隔离 |
-| 官方支持 | 无需安装任何依赖 | 需先安装 Entware QPKG |
-| 重启持久性 | 完全持久 | QPKG 重启自动 mount /opt/ |
+| Installation | Manually curl-download single files | `opkg install <package>`, one command |
+| Number of tools | Limited (someone has to compile and upload a static build) | 3500+ packages (including many tools with no static build) |
+| Dependency management | Manual | opkg resolves dependencies automatically |
+| Version updates | Manual | `opkg upgrade` |
+| Python ecosystem | Cannot support pip packages | python3 + python3-pip, the full pip ecosystem |
+| Build tools | None | gcc, make, cmake (limited support) |
+| System isolation | Fully isolated (/share/) | Installed to /opt/, isolated from the QTS system |
+| Official support | No dependencies to install | Requires installing the Entware QPKG first |
+| Persistence across reboots | Fully persistent | The QPKG mounts /opt/ automatically on reboot |
 
-**结论**：对于需要频繁使用多种工具、需要 Python 生态、需要工具之间有依赖关系的场景，Entware 远优于手动下载静态二进制。
-
----
-
-## 二、利弊分析与决策建议
-
-### 2.1 好处（大于弊端）
-
-```text
-✅ 3500+ 工具：jq、htop、ncdu、python3、git、ffmpeg、imagemagick、nano 等一应俱全
-✅ pip 生态：python3-pip 安装后可用所有 PyPI 包
-✅ 一条命令安装：opkg install jq ncdu htop python3
-✅ 自动依赖解决：不需要手动处理 .so 库文件
-✅ GNU 完整工具：grep、awk、sed、find 完整版，支持所有标准选项
-✅ 与 QTS 系统完全隔离：安装到 /opt/，不污染系统目录
-✅ 重启后持久：QPKG 机制保证 /opt/ 每次重启自动挂载
-✅ 无法用静态二进制的工具：如 python3 pip 包、需要 glibc 的工具等
-```
-
-### 2.2 弊端与风险
-
-```text
-⚠️ 非 QNAP 官方支持：问题需要到 Entware 社区/论坛寻求帮助
-⚠️ /opt 目录冲突：极少数其他 QPKG 也使用 /opt，需要用 SortMyQPKGs 调整加载顺序
-⚠️ QTS 固件大版本升级后可能被禁用：需要手动重新 enable（一条命令，不是重装）
-⚠️ 不能与 Optware/Qnapware 共存（这两个已淘汰，通常不是问题）
-⚠️ opkg upgrade 偶有库版本冲突（影响少数包，非常罕见）
-⚠️ 某些包在 QTS 的 Linux 内核版本上可能有兼容性问题
-```
-
-### 2.3 推荐决策流程
-
-当用户询问是否值得安装 Entware 时，按此逻辑决策：
-
-```text
-是否满足以下任一条件？
-
-① 需要 python3 + pip 安装任何 PyPI 包
-② 需要 git、jq、htop、ncdu、nano 等常用工具
-③ 需要同时使用 3 个以上工具（每个都要单独下载静态二进制很麻烦）
-④ 需要 GNU 完整版的 grep/awk/sed（BusyBox 版功能不够）
-⑤ 对 agent 的工具调用能力有较高期望
-
-→ 满足任意一条：建议安装，好处明显大于弊端
-
-都不满足（只需要 1-2 个工具）：
-→ 用 tools/ 静态二进制即可，不需要 Entware
-```
-
-**推荐话术**（向用户说明时）：
-
-> Entware 是专为 QNAP 这类嵌入式 Linux 设计的软件包管理器，类似 Ubuntu 的 apt。安装后可以一条命令安装 3500+ 工具，包括 Python3、jq、git、htop 等，且与 QTS 系统完全隔离，不影响系统稳定性。主要的注意事项是 QTS 大版本升级后可能需要重新启用（一条命令即可），以及极个别场景下与其他第三方 QPKG 的 /opt 目录冲突。对于需要多种工具的场景，安装 Entware 的收益远大于风险。
+**Conclusion**: For scenarios that need many different tools frequently, need the Python ecosystem, or need tools with dependencies between them, Entware is far better than manually downloading static binaries.
 
 ---
 
-## 三、安装前检查
+## 2. Pros/Cons Analysis and Decision Advice
+
+### 2.1 Benefits (outweigh the drawbacks)
+
+```text
+✅ 3500+ tools: jq, htop, ncdu, python3, git, ffmpeg, imagemagick, nano and more
+✅ pip ecosystem: after installing python3-pip, all PyPI packages are available
+✅ One-command install: opkg install jq ncdu htop python3
+✅ Automatic dependency resolution: no need to handle .so library files by hand
+✅ Full GNU tools: complete grep, awk, sed, find with all standard options
+✅ Fully isolated from the QTS system: installed to /opt/, does not pollute system directories
+✅ Persists across reboots: the QPKG mechanism mounts /opt/ automatically on every boot
+✅ Tools that cannot be built as static binaries: e.g. python3 pip packages, tools that need glibc
+```
+
+### 2.2 Drawbacks and Risks
+
+```text
+⚠️ Not officially supported by QNAP: problems must be taken to the Entware community/forum
+⚠️ /opt directory conflicts: in rare cases other QPKGs also use /opt; adjust the load order with SortMyQPKGs
+⚠️ May be disabled after a major QTS firmware upgrade: must be re-enabled manually (one command, not a reinstall)
+⚠️ Cannot coexist with Optware/Qnapware (both are obsolete, usually not a problem)
+⚠️ opkg upgrade occasionally causes library version conflicts (affects a few packages, very rare)
+⚠️ Some packages may have compatibility issues with the Linux kernel version on QTS
+```
+
+### 2.3 Recommended Decision Flow
+
+When the user asks whether Entware is worth installing, decide with this logic:
+
+```text
+Does any of the following apply?
+
+① Need python3 + pip to install any PyPI package
+② Need common tools such as git, jq, htop, ncdu, nano
+③ Need 3 or more tools at once (downloading a static binary for each is a hassle)
+④ Need the full GNU grep/awk/sed (the BusyBox versions are not enough)
+⑤ High expectations for the agent's tool-calling ability
+
+→ If any one applies: recommend installing; the benefits clearly outweigh the drawbacks
+
+If none apply (only 1-2 tools needed):
+→ Use the tools/ static binaries; Entware is not needed
+```
+
+**Suggested wording** (when explaining to the user):
+
+> Entware is a package manager designed for embedded Linux such as QNAP, similar to apt on Ubuntu. Once installed, you can install 3500+ tools with a single command, including Python3, jq, git, htop and more, and it is fully isolated from the QTS system, so system stability is not affected. The main caveats are that it may need to be re-enabled after a major QTS upgrade (one command), and that in rare cases it conflicts with other third-party QPKGs over the /opt directory. For scenarios that need many tools, the benefits of installing Entware far outweigh the risks.
+
+---
+
+## 3. Pre-Installation Checks
 
 ```sh
-# 1. 检查是否已安装
+# 1. Check whether it is already installed
 /sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf 2>/dev/null
-# 如果有输出 → 已安装，跳到第五节
+# If there is output → already installed, skip to section 5
 
-# 2. 检查是否有冲突（Optware/Qnapware 不能共存）
+# 2. Check for conflicts (Optware/Qnapware cannot coexist)
 /sbin/getcfg Optware Install_Path -f /etc/config/qpkg.conf 2>/dev/null
 /sbin/getcfg Qnapware Install_Path -f /etc/config/qpkg.conf 2>/dev/null
-# 如果有输出 → 必须先卸载 Optware/Qnapware
+# If there is output → Optware/Qnapware must be uninstalled first
 
-# 3. 查看系统架构（决定安装哪个版本）
+# 3. Check the system architecture (decides which version to install)
 uname -m
-# x86_64    → 标准 x86_64 版本（大多数 i3/i5/i7/Celeron NAS）
-# aarch64   → arm64 版本（如 TS-x33、部分新款 ARM NAS）
-# armv7l    → armv7 版本（较老的 ARM NAS）
+# x86_64    → standard x86_64 build (most i3/i5/i7/Celeron NAS)
+# aarch64   → arm64 build (e.g. TS-x33, some newer ARM NAS)
+# armv7l    → armv7 build (older ARM NAS)
 
-# 4. 检查 /opt 是否被其他 QPKG 占用
+# 4. Check whether /opt is occupied by another QPKG
 ls -la /opt/ 2>/dev/null | head -20
-# 如果 /opt 已有内容（非 Entware），需要处理冲突
+# If /opt already has content (not Entware), the conflict must be handled
 ```
 
 ---
 
-## 四、安装方法
+## 4. Installation Methods
 
-### 4.1 方法A：通过 App Center 手动安装（推荐，最简单）
+### 4.1 Method A: Manual Install via App Center (Recommended, Simplest)
 
 ```text
-# Step 1：下载 Entware QPKG
-下载地址：https://bin.entware.net/other/Entware_1.03std.qpkg
-（或从 myqnap.org 或 qnapclub.eu 搜索 Entware）
+# Step 1: Download the Entware QPKG
+Download URL: https://bin.entware.net/other/Entware_1.03std.qpkg
+(or search for Entware on myqnap.org or qnapclub.eu)
 
-# Step 2：App Center → 右上角 "+" → 手动安装 → 选择 .qpkg 文件
-# （如果提示"需要签名"→ App Center 设置 → 允许未签名安装 → 再安装）
+# Step 2: App Center → "+" at the top right → Install Manually → select the .qpkg file
+# (If prompted "signature required" → App Center settings → allow unsigned installation → install again)
 
-# Step 3：安装完成后，打开新的 SSH 会话（不要用已有的会话）
+# Step 3: After installation, open a new SSH session (do not use an existing session)
 ```
 
-### 4.2 方法B：SSH 命令行安装
+### 4.2 Method B: Install via SSH Command Line
 
 ```sh
-# 下载 QPKG 到 NAS（替换为最新版本的 URL）
+# Download the QPKG to the NAS (replace with the URL of the latest version)
 cd /share/Public
 wget https://bin.entware.net/other/Entware_1.03std.qpkg
 
-# 安装
+# Install
 sh Entware_1.03std.qpkg
 
-# 安装成功的标志（日志末尾会显示）：
+# Sign of a successful install (shown at the end of the log):
 # [App Center] Installed Entware-std 1.03 in /share/CACHEDEV1_DATA/.qpkg/Entware.
 
-# 清理安装包
+# Clean up the installer
 rm -f /share/Public/Entware_1.03std.qpkg
 ```
 
-### 4.3 安装后：配置 PATH（关键步骤）
+### 4.3 After Installation: Configure PATH (Key Step)
 
-Entware 工具安装在 `/opt/bin/` 和 `/opt/sbin/`，需要让 SSH 会话能找到这些命令。
+Entware tools are installed in `/opt/bin/` and `/opt/sbin/`; the SSH session needs to be able to find these commands.
 
-**重新开一个 SSH 会话**（不要用安装时的会话）。如果仍然找不到 opkg：
+**Open a new SSH session** (do not use the session you installed from). If opkg still cannot be found:
 
 ```sh
-# 手动 source profile（当前会话立即生效）
+# Manually source the profile (takes effect immediately in the current session)
 source /opt/etc/profile
 
-# 验证
+# Verify
 opkg --version
-which opkg   # 应输出 /opt/bin/opkg
+which opkg   # should output /opt/bin/opkg
 
-# 如果使用非 admin 账户登录，还需要：
+# If you log in with a non-admin account, you also need:
 echo 'source /opt/etc/profile' >> /etc/config/profile
-# 下次 SSH 登录自动生效
+# Takes effect automatically at the next SSH login
 ```
 
-### 4.4 验证安装成功
+### 4.4 Verify the Installation
 
 ```sh
-opkg update       # 更新包列表（从 bin.entware.net 拉取）
-opkg list | wc -l # 应显示 3000+ 行
+opkg update       # update the package list (pulled from bin.entware.net)
+opkg list | wc -l # should show 3000+ lines
 
-# 测试安装一个包
+# Test by installing a package
 opkg install jq
-jq --version     # 应显示版本号
+jq --version     # should show a version number
 ```
 
 ---
 
-## 五、Entware 基础操作
+## 5. Entware Basic Operations
 
 ```sh
-# 更新包列表（类似 apt update）
+# Update the package list (like apt update)
 opkg update
 
-# 搜索包
-opkg find <关键词>    # 精确搜索包名
-opkg list | grep jq  # 过滤方式搜索
-opkg search jq       # 搜索哪个包包含 jq
+# Search for packages
+opkg find <keyword>    # search by package name
+opkg list | grep jq  # search by filtering
+opkg search jq       # search which package contains jq
 
-# 查看包详情
-opkg info jq         # 版本、依赖、大小、描述
+# View package details
+opkg info jq         # version, dependencies, size, description
 
-# 安装包
+# Install packages
 opkg install jq
-opkg install jq python3 git htop ncdu   # 批量安装
+opkg install jq python3 git htop ncdu   # batch install
 
-# 卸载包
+# Uninstall packages
 opkg remove jq
-opkg remove --autoremove jq   # 同时删除不再需要的依赖
+opkg remove --autoremove jq   # also remove dependencies that are no longer needed
 
-# 查看已安装的包
+# List installed packages
 opkg list-installed
-opkg list-installed | grep python   # 过滤
+opkg list-installed | grep python   # filter
 
-# 升级所有包（谨慎）
-opkg upgrade       # 升级所有已安装的包（可能有依赖风险，见注意事项）
-opkg upgrade jq    # 只升级单个包（更安全）
+# Upgrade all packages (be careful)
+opkg upgrade       # upgrade all installed packages (may carry dependency risk, see the notes)
+opkg upgrade jq    # upgrade a single package only (safer)
 
-# 查看包文件
-opkg files jq      # 查看 jq 安装了哪些文件
+# View package files
+opkg files jq      # see which files jq installed
 ```
 
 ---
 
-## 六、agent 常用工具包清单
+## 6. Common Tool Package List for the Agent
 
-### 6.1 JSON 处理与 API 调用
+### 6.1 JSON Processing and API Calls
 
 ```sh
-opkg install jq     # JSON 处理（agent 最常用工具之一）
-opkg install curl   # HTTP 请求（Entware 版支持更完整的 SSL/TLS）
+opkg install jq     # JSON processing (one of the agent's most-used tools)
+opkg install curl   # HTTP requests (the Entware build has more complete SSL/TLS support)
 
-# jq 使用示例（比 QTS 自带工具强大得多）
+# jq usage examples (far more powerful than the tools bundled with QTS)
 echo '{"key":"value","arr":[1,2,3]}' | jq '.key'
-docker inspect <容器名> | jq '.[0].State.Status'
+docker inspect <container-name> | jq '.[0].State.Status'
 cat config.json | jq '.providers[].name'
 ```
 
-### 6.2 系统诊断工具
+### 6.2 System Diagnostic Tools
 
 ```sh
-opkg install htop      # 交互式进程监视器（top 的强化版）
-opkg install iotop     # 实时磁盘 I/O 监视（排查 IO 等待问题）
-opkg install iftop     # 实时网络流量监视（按连接统计）
-opkg install nethogs   # 按进程统计网络带宽（排查哪个进程占网络）
-opkg install ncdu      # 交互式磁盘使用分析（快速找大文件/目录）
-opkg install atop      # 综合系统资源监控（含历史记录）
-opkg install lsof      # 查看进程打开的文件/端口
-opkg install strace    # 进程系统调用跟踪（高级调试）
+opkg install htop      # interactive process monitor (an enhanced top)
+opkg install iotop     # real-time disk I/O monitor (troubleshoot IO wait problems)
+opkg install iftop     # real-time network traffic monitor (per connection)
+opkg install nethogs   # network bandwidth per process (find which process is using the network)
+opkg install ncdu      # interactive disk usage analysis (quickly find large files/directories)
+opkg install atop      # comprehensive system resource monitor (with history)
+opkg install lsof      # see files/ports opened by processes
+opkg install strace    # trace process system calls (advanced debugging)
 
-# ncdu 示例（替代 du + sort 的组合）
-ncdu /share/<共享名>   # 交互式界面，用方向键浏览，直观看大小
-ncdu -x /share/       # -x 不跨文件系统
+# ncdu example (replaces the du + sort combination)
+ncdu /share/<share-name>   # interactive UI, browse with arrow keys, sizes at a glance
+ncdu -x /share/       # -x does not cross filesystems
 ```
 
-### 6.3 文本处理（GNU 完整版）
+### 6.3 Text Processing (Full GNU Versions)
 
 ```sh
-# BusyBox 的 grep/awk/sed 功能有限，Entware 提供 GNU 完整版
-opkg install grep      # GNU grep（支持 -P PCRE 正则等）
-opkg install gawk      # GNU awk（mawk/nawk 的超集）
-opkg install sed       # GNU sed（更多选项）
-opkg install coreutils # GNU coreutils（ls、cat、sort、uniq 等完整版）
-opkg install findutils # GNU find（支持 -printf 等高级选项）
-opkg install diffutils # diff、cmp、patch 工具集
-opkg install less      # 翻页查看文件（比 more 好用）
-opkg install nano      # 简单文本编辑器（比 vi 对新手友好）
-opkg install tree      # 目录树显示
+# BusyBox grep/awk/sed are limited; Entware provides the full GNU versions
+opkg install grep      # GNU grep (supports -P PCRE regex, etc.)
+opkg install gawk      # GNU awk (a superset of mawk/nawk)
+opkg install sed       # GNU sed (more options)
+opkg install coreutils # GNU coreutils (full ls, cat, sort, uniq, etc.)
+opkg install findutils # GNU find (supports advanced options such as -printf)
+opkg install diffutils # diff, cmp, patch toolset
+opkg install less      # page through files (nicer than more)
+opkg install nano      # simple text editor (friendlier to beginners than vi)
+opkg install tree      # directory tree display
 
-# GNU grep 与 BusyBox grep 的区别
-grep -P '\d+\.\d+\.\d+\.\d+' /var/log/messages  # -P PCRE，BusyBox 不支持
-grep --color=auto 'error' /var/log/messages      # 颜色高亮
+# Differences between GNU grep and BusyBox grep
+grep -P '\d+\.\d+\.\d+\.\d+' /var/log/messages  # -P PCRE, not supported by BusyBox
+grep --color=auto 'error' /var/log/messages      # color highlighting
 ```
 
-### 6.4 Python 生态（重要）
+### 6.4 Python Ecosystem (Important)
 
 ```sh
 opkg install python3        # Python 3.x
-opkg install python3-pip    # pip 包管理器
-opkg install python3-openssl # SSL 支持（很多 pip 包需要）
+opkg install python3-pip    # pip package manager
+opkg install python3-openssl # SSL support (needed by many pip packages)
 
-# pip 安装 PyPI 包
-pip3 install requests       # HTTP 库
-pip3 install paramiko       # SSH 库
-pip3 install pyyaml         # YAML 解析
-pip3 install psutil         # 系统信息库
+# Install PyPI packages with pip
+pip3 install requests       # HTTP library
+pip3 install paramiko       # SSH library
+pip3 install pyyaml         # YAML parsing
+pip3 install psutil         # system information library
 
-# 注意：pip3 install 的包安装到 /opt/lib/python3.x/site-packages/
-# 而不是 /usr/lib/，与 QTS 系统 Python 完全隔离
+# Note: packages installed by pip3 install go to /opt/lib/python3.x/site-packages/
+# not /usr/lib/, fully isolated from the QTS system Python
 
-# Python 路径
+# Python path
 which python3    # /opt/bin/python3
 python3 --version
 
-# 使用示例
+# Usage examples
 python3 -c "import json; print(json.loads('{\"a\":1}'))"
 python3 -c "import subprocess; print(subprocess.getoutput('df -h'))"
 ```
 
-### 6.5 版本控制与开发工具
+### 6.5 Version Control and Development Tools
 
 ```sh
-opkg install git       # Git 版本控制
-opkg install git-http  # Git HTTP 支持（git clone https://...）
+opkg install git       # Git version control
+opkg install git-http  # Git HTTP support (git clone https://...)
 
-# Git 配置
+# Git configuration
 git config --global user.name "Agent"
 git config --global user.email "agent@nas"
 
-# 注意：git 配置文件保存在 ~/.gitconfig，而 ~ 在 RAM disk 上
-# 持久化方式：将 .gitconfig 放在 /etc/config/ 并建立软链接
+# Note: the git config file is saved in ~/.gitconfig, and ~ is on a RAM disk
+# To persist it: put .gitconfig in /etc/config/ and create a symlink
 cp ~/.gitconfig /etc/config/.gitconfig 2>/dev/null || true
 ln -sf /etc/config/.gitconfig ~/.gitconfig
 ```
 
-### 6.6 网络工具
+### 6.6 Network Tools
 
 ```sh
-opkg install nmap      # 网络扫描
-opkg install netcat    # nc 网络测试（nc -zv host port）
-opkg install socat     # 多功能流转发工具
-opkg install tcpdump   # 网络抓包（排查网络问题）
-opkg install wget      # Entware wget（支持更多 SSL 选项）
-opkg install bind-dig  # dig DNS 查询工具（比 nslookup 更强）
+opkg install nmap      # network scanning
+opkg install netcat    # nc network testing (nc -zv host port)
+opkg install socat     # multipurpose stream relay tool
+opkg install tcpdump   # packet capture (troubleshoot network problems)
+opkg install wget      # Entware wget (supports more SSL options)
+opkg install bind-dig  # dig DNS query tool (stronger than nslookup)
 
-# 端口连通性测试
+# Port connectivity test
 nc -zv 192.168.1.100 445 2>&1
 
-# DNS 查询
+# DNS queries
 dig qnap.com
 dig @8.8.8.8 qnap.com
 ```
 
-### 6.7 媒体工具
+### 6.7 Media Tools
 
 ```sh
-opkg install ffmpeg    # 音视频处理（如果系统没有）
-opkg install mediainfo # 媒体文件详细信息
-opkg install imagemagick  # 图片处理（convert、identify 等）
+opkg install ffmpeg    # audio/video processing (if the system does not have it)
+opkg install mediainfo # detailed media file information
+opkg install imagemagick  # image processing (convert, identify, etc.)
 
-# 注意：Entware 的 ffmpeg 与 QTS 内置的 ffmpeg 是两个独立版本
-# Entware 版可能更新，但没有 QTS 的硬件加速支持
+# Note: the Entware ffmpeg and the ffmpeg built into QTS are two separate versions
+# The Entware build may be newer, but lacks QTS's hardware acceleration support
 ```
 
-### 6.8 数据处理工具
+### 6.8 Data Processing Tools
 
 ```sh
-opkg install sqlite3    # SQLite 数据库命令行工具
-opkg install rsync      # rsync（Entware 版，可能比系统版更新）
-opkg install pv         # Pipe Viewer（进度条，如 cat file | pv | gzip > file.gz）
-opkg install progress   # 显示 cp/mv/dd 进度
-opkg install unzip      # 解压缩
-opkg install zip        # 压缩
-opkg install p7zip      # 7zip 解压
-opkg install xz-utils   # xz 压缩
+opkg install sqlite3    # SQLite database command-line tool
+opkg install rsync      # rsync (Entware build, may be newer than the system one)
+opkg install pv         # Pipe Viewer (progress bar, e.g. cat file | pv | gzip > file.gz)
+opkg install progress   # show cp/mv/dd progress
+opkg install unzip      # decompress
+opkg install zip        # compress
+opkg install p7zip      # 7zip extraction
+opkg install xz-utils   # xz compression
 ```
 
-### 6.9 agent 推荐一次性安装的核心工具集
+### 6.9 Core Toolset the Agent Should Install in One Go
 
 ```sh
-# 更新包列表
+# Update the package list
 opkg update
 
-# agent 核心工具集（按使用频率排序）
+# Agent core toolset (ordered by frequency of use)
 opkg install \
     jq \
     curl \
@@ -374,31 +374,31 @@ opkg install \
     pv \
     coreutils
 
-echo "Entware 核心工具安装完成"
+echo "Entware core tools installed"
 
-# 验证安装
+# Verify the installation
 jq --version && python3 --version && git --version
 ```
 
 ---
 
-## 七、在 agent 脚本中使用 Entware 工具
+## 7. Using Entware Tools in Agent Scripts
 
-### 7.1 PATH 动态设置（脚本开头推荐）
+### 7.1 Dynamic PATH Setup (Recommended at the Top of Scripts)
 
 ```sh
 #!/bin/sh
-# 在脚本开头检查并加载 Entware
+# Check for and load Entware at the top of the script
 ENTWARE_ROOT=$(/sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 if [ -n "${ENTWARE_ROOT}" ] && [ -d "/opt/bin" ]; then
     export PATH="/opt/bin:/opt/sbin:${PATH}"
 fi
 
-# 之后就可以直接用 jq、python3 等命令
+# After that you can use jq, python3, etc. directly
 echo '{"key":"value"}' | jq -r '.key'
 ```
 
-### 7.2 检查 Entware 是否可用
+### 7.2 Check Whether Entware Is Available
 
 ```sh
 entware_available() {
@@ -406,18 +406,18 @@ entware_available() {
 }
 
 if entware_available; then
-    echo "Entware 可用"
+    echo "Entware is available"
     HAVE_JQ=$(command -v jq >/dev/null 2>&1 && echo true || echo false)
     HAVE_PY3=$(command -v python3 >/dev/null 2>&1 && echo true || echo false)
 else
-    echo "Entware 未安装，尝试使用 ${QPKG_ROOT}/tools/ 中的工具"
+    echo "Entware is not installed, trying the tools in ${QPKG_ROOT}/tools/"
 fi
 ```
 
-### 7.3 智能工具查找（tools/ 优先，Entware 次之）
+### 7.3 Smart Tool Lookup (tools/ First, Entware Second)
 
 ```sh
-# jq 查找顺序：tools/ → Entware → 系统
+# jq lookup order: tools/ → Entware → system
 find_jq() {
     if [ -x "${QPKG_ROOT}/tools/jq" ]; then
         echo "${QPKG_ROOT}/tools/jq"
@@ -430,7 +430,7 @@ find_jq() {
 
 JQ=$(find_jq)
 if [ -z "${JQ}" ]; then
-    echo "jq 不可用，请安装 Entware 后运行 opkg install jq"
+    echo "jq is not available, install Entware and then run opkg install jq"
     exit 1
 fi
 
@@ -439,192 +439,192 @@ echo '{"a":1}' | "${JQ}" '.a'
 
 ---
 
-## 八、Entware 路径结构
+## 8. Entware Path Structure
 
 ```text
-/opt/                              ← 软链接，指向 Entware QPKG 安装目录
-    ↓ 实际路径
-/share/CACHEDEV1_DATA/.qpkg/Entware/   （或 ZFS530_DATA/.qpkg/Entware/）
-    ├── bin/          ← 可执行文件（opkg、jq、curl、python3 等）
-    ├── sbin/         ← 系统级可执行文件
-    ├── lib/          ← 库文件（.so）
-    ├── etc/          ← 配置文件
-    │   ├── profile   ← 环境变量（source 这个）
-    │   ├── opkg/     ← opkg 配置
-    │   └── init.d/   ← 服务启动脚本
-    ├── var/          ← 运行时数据
-    │   └── opkg-lists/ ← 包列表缓存
-    └── usr/          ← 用户级工具
-        ├── bin/      ← 更多可执行文件（python3 在这里）
-        └── lib/      ← Python 库等
+/opt/                              ← symlink pointing to the Entware QPKG install directory
+    ↓ actual path
+/share/CACHEDEV1_DATA/.qpkg/Entware/   (or ZFS530_DATA/.qpkg/Entware/)
+    ├── bin/          ← executables (opkg, jq, curl, python3, etc.)
+    ├── sbin/         ← system-level executables
+    ├── lib/          ← library files (.so)
+    ├── etc/          ← configuration files
+    │   ├── profile   ← environment variables (source this)
+    │   ├── opkg/     ← opkg configuration
+    │   └── init.d/   ← service startup scripts
+    ├── var/          ← runtime data
+    │   └── opkg-lists/ ← package list cache
+    └── usr/          ← user-level tools
+        ├── bin/      ← more executables (python3 is here)
+        └── lib/      ← Python libraries, etc.
 ```
 
-**检查路径**：
+**Check the paths**:
 ```sh
-# 获取 Entware 安装路径
+# Get the Entware install path
 ENTWARE_ROOT=$(/sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 echo "Entware: ${ENTWARE_ROOT}"
-ls /opt/bin/ | head -20      # 已安装工具
-ls /opt/usr/bin/ | head -20  # python3 等在这里
+ls /opt/bin/ | head -20      # installed tools
+ls /opt/usr/bin/ | head -20  # python3 etc. are here
 ```
 
 ---
 
-## 九、常见故障排查
+## 9. Common Troubleshooting
 
 ### 9.1 opkg: command not found
 
 ```sh
-# 原因一：新 SSH 会话未 source profile
+# Cause 1: the new SSH session has not sourced the profile
 source /opt/etc/profile && opkg --version
 
-# 原因二：Entware 被 QTS 升级禁用
+# Cause 2: Entware was disabled by a QTS upgrade
 qpkg_service enable Entware && /etc/init.d/Entware.sh start
-# 然后重新登录 SSH
+# Then log in to SSH again
 
-# 原因三：/opt 软链接损坏（QTS 固件升级后常见）
-ls -la /opt    # 查看软链接是否正常
+# Cause 3: the /opt symlink is broken (common after a QTS firmware upgrade)
+ls -la /opt    # check whether the symlink is normal
 ENTWARE_ROOT=$(/sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
-ls -la "${ENTWARE_ROOT}"   # 检查安装目录是否存在
-# 如果安装目录存在但 /opt 软链接损坏，重启 Entware 服务会自动修复
+ls -la "${ENTWARE_ROOT}"   # check whether the install directory exists
+# If the install directory exists but the /opt symlink is broken, restarting the Entware service fixes it automatically
 /etc/init.d/Entware.sh restart
 
-# 原因四：Entware 安装不完整（下载时断网）
-# 解决方案：在 App Center 中禁用再启用 Entware，或重新安装
+# Cause 4: the Entware installation is incomplete (network dropped during download)
+# Solution: disable and re-enable Entware in App Center, or reinstall
 ```
 
-### 9.2 QTS 固件升级后 Entware 失效
+### 9.2 Entware Stops Working After a QTS Firmware Upgrade
 
 ```sh
-# 症状：升级 QTS 后 opkg、python3 等命令全部找不到
-# 原因：QTS 大版本升级会禁用非官方 QPKG
+# Symptom: after upgrading QTS, commands such as opkg and python3 are all not found
+# Cause: a major QTS upgrade disables unofficial QPKGs
 
-# 修复步骤（一条命令）
+# Fix (one command)
 qpkg_service enable Entware && /etc/init.d/Entware.sh start
 
-# 然后退出 SSH，重新登录
-# 验证
-opkg update && echo "Entware 恢复正常"
+# Then exit SSH and log in again
+# Verify
+opkg update && echo "Entware is back to normal"
 ```
 
-### 9.3 /opt 目录冲突（Permission denied 或内容不对）
+### 9.3 /opt Directory Conflict (Permission denied or Wrong Content)
 
 ```sh
-# 查看 /opt 当前状态
+# Check the current state of /opt
 ls -la /opt
 
-# 查看哪些 QPKG 在使用 /opt
+# See which QPKGs are using /opt
 cat /etc/config/qpkg.conf | grep -A 3 '\[' | grep -i opt
 
-# 如果其他 QPKG 也在用 /opt，需要调整加载顺序
-# 安装 SortMyQPKGs（在 App Center 或 qnapclub.eu 找）
-# 将 Entware 的加载顺序调到冲突 QPKG 之前
+# If other QPKGs also use /opt, the load order must be adjusted
+# Install SortMyQPKGs (find it in App Center or on qnapclub.eu)
+# Move Entware's load order ahead of the conflicting QPKG
 ```
 
-### 9.4 opkg update 连接超时
+### 9.4 opkg update Connection Timeout
 
 ```sh
-# 症状：opkg update 卡住或报 connection timed out
-# 原因：QTS 防火墙或 DNS 问题
+# Symptom: opkg update hangs or reports connection timed out
+# Cause: QTS firewall or DNS problem
 
-# 检查 DNS 解析
+# Check DNS resolution
 nslookup bin.entware.net || ping -c 3 bin.entware.net
 
-# 检查是否能访问 Entware 服务器
+# Check whether the Entware server is reachable
 curl -I --connect-timeout 10 https://bin.entware.net/x64-k3.2/Packages.gz 2>&1 | head -5
 
-# 如果是 DNS 问题，临时修改 DNS
+# If it is a DNS problem, temporarily change the DNS
 echo "nameserver 8.8.8.8" >> /etc/resolv.conf
 opkg update
 ```
 
-### 9.5 某个包安装后报 "library not found" 错误
+### 9.5 A Package Reports a "library not found" Error After Installation
 
 ```sh
-# 症状：新安装的包运行时报 libXXX.so not found
-# 原因：包依赖的库发生版本变化（opkg 的已知问题）
+# Symptom: a newly installed package reports libXXX.so not found at runtime
+# Cause: the library the package depends on changed version (a known opkg issue)
 
-# 修复方式一：重新安装该包
-opkg remove <包名> && opkg install <包名>
+# Fix 1: reinstall the package
+opkg remove <package-name> && opkg install <package-name>
 
-# 修复方式二：更新所有包
+# Fix 2: update all packages
 opkg update && opkg upgrade
 
-# 修复方式三：手动安装缺失的库
-opkg find *libXXX*    # 找到提供该库的包
-opkg install <库包名>
+# Fix 3: manually install the missing library
+opkg find *libXXX*    # find the package that provides the library
+opkg install <library-package-name>
 ```
 
-### 9.6 Python pip 包安装失败
+### 9.6 Python pip Package Installation Fails
 
 ```sh
-# 确认 pip3 位置
+# Confirm the pip3 location
 which pip3    # /opt/bin/pip3
 
-# SSL 相关错误：先安装 SSL 支持
+# SSL-related errors: install SSL support first
 opkg install python3-openssl python3-cryptography
 
-# 编译相关错误（某些 pip 包需要编译）
+# Build-related errors (some pip packages need compiling)
 opkg install python3-dev gcc make
-pip3 install <包名>
+pip3 install <package-name>
 
-# pip 找不到编译器时，使用纯 Python 包
-pip3 install <包名> --prefer-binary  # 优先使用预编译包
+# When pip cannot find a compiler, use pure Python packages
+pip3 install <package-name> --prefer-binary  # prefer prebuilt packages
 ```
 
 ---
 
-## 十、opkg 高级用法
+## 10. Advanced opkg Usage
 
 ```sh
-# 列出某个包安装的所有文件
+# List all files installed by a package
 opkg files python3
 
-# 查询某个文件属于哪个包
+# Find which package a file belongs to
 opkg search /opt/bin/python3
 
-# 列出所有有可用更新的包
+# List all packages with available updates
 opkg list-upgradable
 
-# 只升级安全相关包（谨慎模式）
+# Upgrade only security-related packages (cautious mode)
 opkg list-upgradable | grep -i ssl | awk '{print $1}' | xargs opkg upgrade
 
-# 查看包的所有版本
+# See all versions of a package
 opkg list | grep ^python3
 
-# 固定某个包版本（防止自动升级）
-# 在 /opt/etc/opkg.conf 中添加：
-# hold <包名>
+# Pin a package version (prevent automatic upgrade)
+# Add to /opt/etc/opkg.conf:
+# hold <package-name>
 
-# 查看 Entware 仓库信息
+# View Entware repository information
 cat /opt/etc/opkg.conf
 cat /opt/var/opkg-lists/entware | head -50
 
-# 离线安装（先下载 .ipk 文件，再本地安装）
+# Offline install (download the .ipk file first, then install locally)
 cd /share/Public
 wget https://bin.entware.net/x64-k3.2/jq_1.6-2_x86-64.ipk
-opkg install ./jq_1.6-2_x86-64.ipk  # 注意：路径需以 ./ 开头
+opkg install ./jq_1.6-2_x86-64.ipk  # Note: the path must start with ./
 ```
 
 ---
 
-## 十一、Entware 与 tools/ 目录的关系
+## 11. Relationship Between Entware and the tools/ Directory
 
-安装 Entware 后，`${QPKG_ROOT}/tools/` 仍然保留，两者各有用途：
+After Entware is installed, `${QPKG_ROOT}/tools/` is still kept; each has its own purpose:
 
 ```text
-${QPKG_ROOT}/tools/   ← agent 专属工具，完全隔离，不依赖 Entware
-    适合：少数关键工具（ffprobe、rclone 等），确保 agent 环境独立
+${QPKG_ROOT}/tools/   ← agent-specific tools, fully isolated, do not depend on Entware
+    Suited for: a few key tools (ffprobe, rclone, etc.), keeping the agent environment independent
 
-/opt/bin/             ← Entware 工具，需要 Entware QPKG 运行
-    适合：常用的 Linux 工具链、Python 生态、复杂依赖的工具
+/opt/bin/             ← Entware tools, require the Entware QPKG to be running
+    Suited for: common Linux toolchain, Python ecosystem, tools with complex dependencies
 ```
 
-**查找工具的推荐优先级**：
+**Recommended priority when looking up tools**:
 ```sh
-# 1. 优先查找 agent 自己的 tools/ 目录
-# 2. 其次用 Entware 的 /opt/bin/
-# 3. 最后用 QTS 系统自带（BusyBox 版本，功能受限）
+# 1. First look in the agent's own tools/ directory
+# 2. Then use Entware's /opt/bin/
+# 3. Last, use what ships with QTS (BusyBox versions, limited functionality)
 
 TOOL=$(command -v tool_name 2>/dev/null \
     || echo "${QPKG_ROOT}/tools/tool_name" 2>/dev/null \
@@ -633,11 +633,11 @@ TOOL=$(command -v tool_name 2>/dev/null \
 
 ---
 
-## 十二、安全要求
+## 12. Safety Requirements
 
-- 安装 Entware QPKG：属于灰区操作，**必须告知用户并确认**
-- `opkg install` 单个工具：告知后执行
-- `opkg upgrade`（全量升级）：**必须确认**，有依赖破坏风险，建议按包升级
-- `opkg remove` 删除包：确认，特别是有其他包依赖时
-- 不使用 Entware 的 `opkg` 替代 QTS 系统文件（如不要 opkg install openssh-server 来替换系统 SSH）
-- Entware 的工具应安装到 `/opt/`，不要手动 ln -sf 到 `/usr/bin/`（会在重启后消失，且可能冲突）
+- Installing the Entware QPKG: a gray-area operation, **the user must be informed and confirm**
+- `opkg install` of a single tool: inform, then execute
+- `opkg upgrade` (full upgrade): **must confirm**; it risks breaking dependencies, so upgrade package by package
+- `opkg remove` to delete packages: confirm, especially when other packages depend on it
+- Do not use Entware's `opkg` to replace QTS system files (e.g. do not opkg install openssh-server to replace the system SSH)
+- Entware tools should be installed to `/opt/`; do not manually ln -sf them into `/usr/bin/` (they disappear after a reboot and may conflict)

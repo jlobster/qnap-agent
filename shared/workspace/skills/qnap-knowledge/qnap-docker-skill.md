@@ -1,69 +1,69 @@
 ---
 name: qnap-docker
-description: QNAP QTS 上的 Docker 和 Container Station 管理、排查与部署规范。含 Portainer 集成、Container Station 3 迁移要点。
+description: Rules for managing, troubleshooting, and deploying Docker and Container Station on QNAP QTS. Includes Portainer integration and key points for migrating to Container Station 3.
 ---
 
-# QNAP Docker 容器管理
+# QNAP Docker Container Management
 
-> 适用范围：QNAP Container Station 3 / Docker CE on QTS 5.x
-> 适用场景：容器部署、管理、故障排查、Compose 项目维护
+> Applies to: QNAP Container Station 3 / Docker CE on QTS 5.x
+> Use cases: deploying and managing containers, troubleshooting, maintaining Compose projects
 
 ---
 
-## 一、QNAP Docker 环境概述
+## 1. QNAP Docker Environment Overview
 
-QNAP 通过 **Container Station** 提供 Docker 支持，底层使用 Docker CE。
+QNAP provides Docker support through **Container Station**, which uses Docker CE underneath.
 
-**⚠️ 关键变更：Container Station 3（CS3）升级要点**
+**⚠️ Key change: points for upgrading to Container Station 3 (CS3)**
 
-Container Station 3 相比 CS2 有重大变化：
-- **命令变更**：`docker-compose` 已废弃，改用 `docker compose`（注意：中间是空格，不是连字符）
-- **docker compose PATH 问题**：CS3 安装后 SSH 中可能找不到 `docker compose`，需要更新 PATH：
+Container Station 3 differs from CS2 in major ways:
+- **Command change**: `docker-compose` is deprecated; use `docker compose` (note: a space in the middle, not a hyphen)
+- **docker compose PATH issue**: after installing CS3, `docker compose` may not be found over SSH, so the PATH needs updating:
   ```sh
-  # 检查 Container Station 实际路径
+  # Check the actual Container Station path
   QPKG_NAME="container-station"
   QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
   echo "${QPKG_ROOT}"
   
-  # 如果 docker compose 找不到，临时添加路径
+  # If docker compose cannot be found, add the path temporarily
   export PATH=$PATH:${QPKG_ROOT}/bin:${QPKG_ROOT}/usr/local/lib/docker/cli-plugins
   
-  # 验证
+  # Verify
   docker compose version
   ```
-- **LXC 支持移除**：CS3 不再支持 LXC 容器，原 LXC 容器需要迁移
-- **CS2 容器迁移**：CS2 创建的容器在 CS3 中可见但无法直接编辑 Compose 配置，建议在 CS3 中重建
+- **LXC support removed**: CS3 no longer supports LXC containers, so existing LXC containers must be migrated
+- **CS2 container migration**: containers created in CS2 are visible in CS3 but their Compose configuration cannot be edited directly; rebuilding them in CS3 is recommended
 
 ```sh
 QPKG_NAME="container-station"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
-echo "Container Station 路径: ${QPKG_ROOT}"
+echo "Container Station path: ${QPKG_ROOT}"
 ls "${QPKG_ROOT}"/*.sh 2>/dev/null
 ```
 
-常用信息：
-- Docker socket：`/var/run/docker.sock`
-- Compose 命令：`docker compose`（CS3，注意空格）
-- 容器挂载路径：优先使用 `/share/` 下的共享文件夹
+Common information:
+- Docker socket: `/var/run/docker.sock`
+- Compose command: `docker compose` (CS3, note the space)
+- Container mount paths: prefer shared folders under `/share/`
 
 ---
 
-## 二、Container Station vs Portainer 选择
+## 2. Choosing Between Container Station and Portainer
 
-**Container Station 3（CS3）内置管理界面：**
-- 优点：原生集成 QTS，安装简单，初学者友好
-- 缺点：功能有限，Compose 编辑不够灵活，跨版本迁移麻烦
+**Container Station 3 (CS3) built-in management interface:**
+- Pros: natively integrated with QTS, simple to install, beginner-friendly
+- Cons: limited features, Compose editing is not flexible enough, cross-version migration is troublesome
 
-**Portainer（推荐高级用户）：**
-- 优点：功能更完整，Compose 管理灵活，日志查看更方便，支持模板
-- 缺点：需要额外安装，学习曲线略陡
+**Portainer (recommended for advanced users):**
+- Pros: more complete features, flexible Compose management, easier log viewing, supports templates
+- Cons: needs a separate install, slightly steeper learning curve
 
-**使用原则：两者不要混用管理同一个容器。**
-- 在 CS3 中创建的容器，Portainer 会显示为"limited"（只读），不能在 Portainer 中修改
-- 在 Portainer 中创建的容器，CS3 可以查看但无法编辑
-- 选一个工具管到底，不要交叉操作
+**Rule of use: do not mix the two to manage the same container.**
+- Containers created in CS3 show up in Portainer as "limited" (read-only) and cannot be modified in Portainer
+- Containers created in Portainer can be viewed in CS3 but not edited
+- Pick one tool and stick with it; do not cross over
 
-**Portainer 安装（通过 Docker Compose）：**
+**Installing Portainer (via Docker Compose):**
 ```yaml
 services:
   portainer:
@@ -80,128 +80,128 @@ services:
 
 ---
 
-## 三、容器状态查询
+## 3. Checking Container Status
 
 ```sh
 docker ps
 docker ps -a
 docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Image}}"
-docker inspect <容器名或ID>
-docker logs <容器名>
-docker logs --tail 100 <容器名>
-docker logs --tail 100 -f <容器名>
+docker inspect <container name or ID>
+docker logs <container name>
+docker logs --tail 100 <container name>
+docker logs --tail 100 -f <container name>
 docker stats --no-stream
 docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}\t{{.BlockIO}}"
 ```
 
 ---
 
-## 四、容器生命周期管理
+## 4. Container Lifecycle Management
 
 ```sh
-docker start <容器名>
-docker stop <容器名>
-docker stop -t 0 <容器名>        # 立即停止，无等待
-docker restart <容器名>
-docker rm <容器名>               # 删除已停止容器
-docker rm -f <容器名>            # 强制删除（确认前禁止执行）
+docker start <container name>
+docker stop <container name>
+docker stop -t 0 <container name>        # Stop immediately, no wait
+docker restart <container name>
+docker rm <container name>               # Remove a stopped container
+docker rm -f <container name>            # Force remove (do not run without confirmation)
 ```
 
 ---
 
-## 五、Docker Compose 项目管理
+## 5. Docker Compose Project Management
 
 ```sh
-cd /share/<项目目录>
+cd /share/<project directory>
 
-# 执行任何操作前先验证配置文件
+# Validate the configuration file before doing anything
 docker compose config
 
 docker compose up -d
 docker compose down
 docker compose restart
-docker compose pull && docker compose up -d   # 更新镜像
+docker compose pull && docker compose up -d   # Update images
 docker compose ps
 docker compose logs
-docker compose logs -f <服务名>
-docker compose restart <服务名>
+docker compose logs -f <service name>
+docker compose restart <service name>
 
-# 注意：CS3 后 SSH 中需要确认 docker compose 命令可用（见上方 PATH 说明）
-# docker-compose（连字符版本）在 CS3 中已废弃
+# Note: after CS3, confirm that the docker compose command works over SSH (see the PATH notes above)
+# docker-compose (the hyphenated version) is deprecated in CS3
 ```
 
 ---
 
-## 六、镜像管理
+## 6. Image Management
 
 ```sh
 docker images
 docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}" | sort -k2 -h
-docker pull <镜像名>:<标签>
-docker rmi <镜像名>:<标签>        # 删除前确认
-docker image prune               # 清理悬空镜像（安全）
-docker image prune -a            # 清理所有未使用镜像（确认后）
+docker pull <image name>:<tag>
+docker rmi <image name>:<tag>        # Confirm before removing
+docker image prune               # Clean up dangling images (safe)
+docker image prune -a            # Clean up all unused images (after confirmation)
 ```
 
 ---
 
-## 七、卷和网络
+## 7. Volumes and Networks
 
 ```sh
 docker volume ls
-docker volume inspect <卷名>
+docker volume inspect <volume name>
 docker system df -v | grep -A 20 "VOLUME NAME"
 docker network ls
-docker network inspect <网络名>
+docker network inspect <network name>
 ```
 
 ---
 
-## 八、进入容器
+## 8. Entering a Container
 
 ```sh
-docker exec -it <容器名> /bin/sh
-docker exec -it <容器名> /bin/bash
-docker exec --user root -it <容器名> /bin/sh
-docker exec <容器名> env
+docker exec -it <container name> /bin/sh
+docker exec -it <container name> /bin/bash
+docker exec --user root -it <container name> /bin/sh
+docker exec <container name> env
 ```
 
 ---
 
-## 九、QNAP 部署规范
+## 9. QNAP Deployment Rules
 
-### 9.1 Volume 挂载路径
+### 9.1 Volume mount paths
 
 ```yaml
 services:
   myapp:
     volumes:
-      - /share/myapp/data:/app/data     # 推荐：/share/ 路径
+      - /share/myapp/data:/app/data     # Recommended: /share/ paths
       - /share/myapp/config:/app/config
-      # 避免挂载 /tmp/、/etc/、/bin/ 等系统目录
-      # 避免挂载 /root/ 目录（RAM disk，重启消失）
+      # Avoid mounting system directories such as /tmp/, /etc/, /bin/
+      # Avoid mounting /root/ (RAM disk, vanishes after reboot)
 ```
 
-### 9.2 端口映射
+### 9.2 Port mapping
 
 ```yaml
 services:
   myapp:
     ports:
-      - "127.0.0.1:8080:8080"   # 仅本机访问
-      - "0.0.0.0:8080:8080"     # 局域网可访问（等同于 "8080:8080"）
+      - "127.0.0.1:8080:8080"   # Local access only
+      - "0.0.0.0:8080:8080"     # Reachable on the LAN (same as "8080:8080")
 ```
 
-### 9.3 重启策略
+### 9.3 Restart policy
 
 ```yaml
 services:
   myapp:
-    restart: unless-stopped    # 推荐：手动停止后不自动重启
-    # restart: always           # 慎用：可能造成重启风暴
+    restart: unless-stopped    # Recommended: no automatic restart after a manual stop
+    # restart: always           # Use with care: can cause restart storms
 ```
 
-### 9.4 资源限制（防止单容器耗尽资源）
+### 9.4 Resource limits (keep a single container from exhausting resources)
 
 ```yaml
 services:
@@ -213,7 +213,7 @@ services:
           memory: 2G
 ```
 
-### 9.5 日志大小限制（防止日志写满 RAM disk 或磁盘）
+### 9.5 Log size limits (keep logs from filling the RAM disk or the disk)
 
 ```yaml
 services:
@@ -221,112 +221,112 @@ services:
     logging:
       driver: "json-file"
       options:
-        max-size: "100m"   # 单个日志文件最大 100MB
-        max-file: "3"      # 最多保留 3 个日志文件
+        max-size: "100m"   # Max 100MB per log file
+        max-file: "3"      # Keep at most 3 log files
 ```
 
-**重要**：不限制日志大小会导致长期运行的容器日志无限增长，可能写满 `/` RAM disk。
+**Important**: without a log size limit, the logs of a long-running container grow without bound and may fill the `/` RAM disk.
 
-### 9.6 推荐目录结构
+### 9.6 Recommended directory structure
 
 ```sh
-# 推荐：创建独立的 docker 共享文件夹
+# Recommended: create a dedicated docker shared folder
 # /share/docker/
-#   appdata/   ← 各容器数据和配置（按容器名分子目录）
-#   compose/   ← Compose 项目文件（可 git 版本管理）
-#   secrets/   ← 密码、API Key 等敏感文件（不要放进 git）
+#   appdata/   ← Data and configuration for each container (one subdirectory per container name)
+#   compose/   ← Compose project files (can be version-managed with git)
+#   secrets/   ← Sensitive files such as passwords and API keys (do not put in git)
 
 mkdir -p /share/docker/appdata /share/docker/compose /share/docker/secrets
 
-# 创建某个容器的数据目录
+# Create the data directory for a container
 mkdir -p /share/docker/appdata/jellyfin
 ```
 
-### 9.7 CS3 Compose 项目路径（GUI 创建的项目）
+### 9.7 CS3 Compose project path (projects created in the GUI)
 
 ```sh
-# CS3 GUI 创建的 Application（Compose 项目）存放在：
+# Applications (Compose projects) created in the CS3 GUI are stored at:
 /share/Container/container-station-data/application/
 
-# 每个项目的结构：
-# /share/Container/container-station-data/application/<项目名>/
-# ├── docker-compose.yml   ← Compose 配置
-# └── qnap.json           ← QNAP 元数据（不要手动修改）
+# Structure of each project:
+# /share/Container/container-station-data/application/<project name>/
+# ├── docker-compose.yml   ← Compose configuration
+# └── qnap.json           ← QNAP metadata (do not edit by hand)
 
-# 查看所有 CS3 项目
+# List all CS3 projects
 ls /share/Container/container-station-data/application/
 
-# 查看某项目的 compose 配置（只读查看可以）
-cat /share/Container/container-station-data/application/<项目名>/docker-compose.yml
+# View a project's compose configuration (read-only viewing is fine)
+cat /share/Container/container-station-data/application/<project name>/docker-compose.yml
 
-# ⚠️ 警告：在 GUI 外编辑 docker-compose.yml 后，该项目在 CS3 GUI 中会变为 "Invalid"
-# 此后只能通过 SSH + docker compose 命令管理，不能再通过 GUI 编辑
-# 选择一种管理方式，不要混用 GUI 和 SSH
+# ⚠️ Warning: after docker-compose.yml is edited outside the GUI, the project shows as "Invalid" in the CS3 GUI
+# From then on it can only be managed over SSH with docker compose commands, and can no longer be edited through the GUI
+# Choose one way of managing it; do not mix the GUI and SSH
 ```
 
 ---
 
-## 十、常见问题排查
+## 10. Troubleshooting
 
-### 10.1 容器无法启动
-
-```sh
-docker logs <容器名>
-docker inspect <容器名> | grep -E '"ExitCode"|"Error"|"OOMKilled"'
-ss -tlnp | grep <端口号>       # 端口占用检查
-ls -la /share/<路径>           # 挂载路径是否存在
-docker images | grep <镜像名>  # 镜像是否存在
-
-# 退出码参考
-# 0=正常 / 1=应用错误 / 125=Docker错误 / 137=OOM内存不足 / 139=段错误
-```
-
-### 10.2 容器频繁重启
+### 10.1 Container will not start
 
 ```sh
-docker inspect <容器名> | grep RestartCount
-docker logs -f <容器名>
-docker update --restart=no <容器名>   # 调试时暂停自动重启
-# 手动测试（覆盖 entrypoint）
-docker run --rm -it --entrypoint /bin/sh <镜像名>
+docker logs <container name>
+docker inspect <container name> | grep -E '"ExitCode"|"Error"|"OOMKilled"'
+ss -tlnp | grep <port number>       # Check whether the port is occupied
+ls -la /share/<path>           # Does the mount path exist
+docker images | grep <image name>  # Does the image exist
+
+# Exit code reference
+# 0=normal / 1=application error / 125=Docker error / 137=OOM (out of memory) / 139=segmentation fault
 ```
 
-### 10.3 磁盘空间不足
+### 10.2 Container restarts frequently
+
+```sh
+docker inspect <container name> | grep RestartCount
+docker logs -f <container name>
+docker update --restart=no <container name>   # Pause automatic restart while debugging
+# Test manually (override the entrypoint)
+docker run --rm -it --entrypoint /bin/sh <image name>
+```
+
+### 10.3 Insufficient disk space
 
 ```sh
 docker system df
 docker system df -v
-docker image prune               # 悬空镜像（安全）
-docker container prune           # 已停止容器（确认后）
-docker volume prune              # 未使用卷（危险！确认数据后）
-docker system prune              # 全部清理（确认后）
+docker image prune               # Dangling images (safe)
+docker container prune           # Stopped containers (after confirmation)
+docker volume prune              # Unused volumes (dangerous! confirm the data first)
+docker system prune              # Clean up everything (after confirmation)
 ```
 
-**警告：** `docker volume prune` 可能删除含数据的卷，执行前务必确认。
+**Warning:** `docker volume prune` may delete volumes that contain data. Always confirm before running it.
 
-### 10.4 docker compose 命令找不到（CS3 升级后）
+### 10.4 docker compose command not found (after upgrading to CS3)
 
 ```sh
-# 确认 CS3 安装路径
+# Confirm the CS3 install path
 QPKG_NAME="container-station"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 
-# 直接使用完整路径（最可靠）
+# Use the full path directly (most reliable)
 "${QPKG_ROOT}/bin/docker" compose ps
 
-# 或在 /etc/profile 末尾添加（新开 SSH 会话后生效）
+# Or append to the end of /etc/profile (takes effect in new SSH sessions)
 echo "export PATH=\$PATH:${QPKG_ROOT}/bin:${QPKG_ROOT}/usr/local/lib/docker/cli-plugins" >> /etc/profile
 ```
 
-### 10.5 容器无法访问外网 / DNS 问题
+### 10.5 Container cannot reach the internet / DNS problems
 
 ```sh
 docker network inspect bridge | grep -E 'Subnet|Gateway'
-docker exec <容器名> cat /etc/resolv.conf
-docker exec <容器名> ping -c 3 8.8.8.8
+docker exec <container name> cat /etc/resolv.conf
+docker exec <container name> ping -c 3 8.8.8.8
 ```
 
-DNS 未传入容器时，在 Compose 中指定：
+If DNS is not passed into the container, specify it in Compose:
 ```yaml
 services:
   myapp:
@@ -337,66 +337,66 @@ services:
 
 ---
 
-## 十一、安全要求
+## 11. Safety Requirements
 
-- 查询容器状态、日志：只读，无需确认
-- 停止、重启容器：必须确认（影响运行中的服务）
-- 删除容器、数据卷：必须确认，卷数据可能不可恢复
-- `docker system prune`：必须确认
-- 不要通过 apt/yum/opkg 安装 Docker 相关依赖
+- Querying container status and logs: read-only, no confirmation needed
+- Stopping or restarting containers: confirmation required (it affects running services)
+- Deleting containers and data volumes: confirmation required; volume data may be unrecoverable
+- `docker system prune`: confirmation required
+- Do not install Docker-related dependencies through apt/yum/opkg
 
 ---
 
-## 十二、Docker 镜像源（Registry Mirror）配置
+## 12. Docker Image Source (Registry Mirror) Configuration
 
-Docker Hub 在国内网络环境访问不稳定，可通过配置镜像源加速拉取。
+Docker Hub is unreliable from networks in mainland China. Configuring a registry mirror speeds up pulls.
 
-### 12.1 通过 Container Station GUI 配置（推荐）
+### 12.1 Configure through the Container Station GUI (recommended)
 
 ```text
-Container Station → 偏好设置 → Registry 服务器
-→ 点击"+"添加镜像地址
-→ 填入镜像源地址（如 https://mirror.example.com）
-→ 确定 → 重启 Container Station
+Container Station → Preferences → Registry Server
+→ Click "+" to add a mirror address
+→ Enter the mirror address (such as https://mirror.example.com)
+→ OK → restart Container Station
 ```
 
-### 12.2 通过配置文件修改
+### 12.2 Modify through the configuration file
 
-CS3 的 Docker 配置文件路径：
+The Docker configuration file path in CS3:
 
 ```sh
-# 定位配置文件
+# Locate the configuration file
 QPKG_ROOT=$(/sbin/getcfg container-station Install_Path -f /etc/config/qpkg.conf)
 echo "${QPKG_ROOT}"
 ls "${QPKG_ROOT}/etc/"
 
-# 配置文件一般在
+# The configuration file is usually at
 cat "${QPKG_ROOT}/etc/docker.json" 2>/dev/null
-# 或
+# or
 cat "${QPKG_ROOT}/var/container-station-data/etc/docker.json" 2>/dev/null
 ```
 
-**修改格式（修改前备份原文件）：**
+**Modification format (back up the original file before changing it):**
 
 ```json
 {
   "registry-mirrors": [
-    "https://你的镜像地址"
+    "https://your_mirror_address"
   ]
 }
 ```
 
-**修改后重启 Container Station：**
+**Restart Container Station after the change:**
 
 ```sh
 /etc/init.d/container-station.sh restart
 ```
 
-### 12.3 验证镜像源是否生效
+### 12.3 Verify the mirror is in effect
 
 ```sh
 docker info | grep -A 5 "Registry Mirrors"
-# 如果列出了配置的地址，则生效
+# If the configured address is listed, it is in effect
 ```
 
-**注意：** 修改 docker.json 属于灰区操作，执行前须备份原文件，并确认用户已知晓。容器配置文件路径因 CS 版本而异，务必先通过 getcfg 确认实际路径。
+**Note:** Modifying docker.json is a gray-area operation. Back up the original file before running it, and make sure the user is aware. The container configuration file path varies by CS version, so always confirm the actual path through getcfg first.

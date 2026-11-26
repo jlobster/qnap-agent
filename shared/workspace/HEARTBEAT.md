@@ -1,38 +1,38 @@
-# 定时心跳巡检任务
+# Scheduled Heartbeat Inspection Tasks
 
-每次心跳触发时，依次执行以下检查。发现问题时通过已配置的渠道通知用户。
+Each time a heartbeat is triggered, perform the following checks in order. When a problem is found, notify the user through the configured channel.
 
-## 1. 磁盘空间检查
+## 1. Disk space check
 
-执行 `df -h /share/` 检查各卷使用率。
-- 使用率 > 85%：发送警告通知
-- 使用率 > 95%：发送紧急通知，提示用户立即清理
-- 记录检查结果到 memory/heartbeat-disk.md
+Run `df -h /share/` to check the usage of each volume.
+- Usage > 85%: send a warning notification
+- Usage > 95%: send an urgent notification, prompting the user to clean up immediately
+- Record the check results in memory/heartbeat-disk.md
 
-## 2. Docker 容器状态检查
+## 2. Docker container status check
 
-执行 `docker ps -a --format "{{.Names}}\t{{.Status}}"` 检查所有容器。
-- 发现 "Exited" 状态的容器：记录容器名称，查询是否正常（用户配置的永久停止容器除外）
-- 发现 "Restarting" 状态：立即通知，该容器可能存在故障
-- 将结果追加到 memory/heartbeat-docker.md
+Run `docker ps -a --format "{{.Names}}\t{{.Status}}"` to check all containers.
+- On finding a container in "Exited" status: record the container name and check whether this is normal (except containers the user has configured to stay stopped permanently)
+- On finding "Restarting" status: notify immediately, as the container may be faulty
+- Append the results to memory/heartbeat-docker.md
 
-## 3. 系统内存检查
+## 3. System memory check
 
-执行 `free -m` 查看内存使用情况。
-- 可用内存 < 200MB：发送警告
-- 记录到 memory/heartbeat-memory.md
+Run `free -m` to view memory usage.
+- Available memory < 200MB: send a warning
+- Record in memory/heartbeat-memory.md
 
-## 4. 系统日志异常扫描
+## 4. System log anomaly scan
 
-检查 `/var/log/messages` 或 `dmesg` 最近 100 行，查找关键字：
+Check the last 100 lines of `/var/log/messages` or `dmesg`, looking for the keywords:
 `error`, `fail`, `panic`, `critical`, `oom`
-发现异常时摘录并通知用户。
+When an anomaly is found, excerpt it and notify the user.
 
-## 5. 更新 agent 运行状态
+## 5. Update the agent run status
 
-将心跳时间戳写入 state/last_heartbeat.txt
-格式：`yyyy-mm-dd HH:MM:SS`
+Write the heartbeat timestamp to state/last_heartbeat.txt
+Format: `yyyy-mm-dd HH:MM:SS`
 
 ---
 
-*心跳间隔由 config.json heartbeat.interval 控制（默认 1800 秒 = 30 分钟）*
+*The heartbeat interval is controlled by config.json heartbeat.interval (default 1800 seconds = 30 minutes)*

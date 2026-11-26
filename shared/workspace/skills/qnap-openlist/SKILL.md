@@ -1,44 +1,46 @@
 ---
 name: qnap-openlist
 description: >
-  OpenList 文件管理技能。通过 HTTP API 操作部署在 QNAP 或外部服务器上的
-  OpenList 实例，实现目录浏览、文件搜索、获取直链、上传、重命名、
-  移动、复制、删除、分享管理和搜索索引维护。适用于用户提到 OpenList 网盘、
-  云盘管理、远程文件浏览或需要操作网络存储内容的场景。
+  OpenList file management skill. Operates an OpenList instance deployed on a
+  QNAP or an external server through its HTTP API: directory browsing, file
+  search, direct links, upload, rename, move, copy, delete, share management
+  and search index maintenance. Use when the user mentions an OpenList cloud
+  drive, cloud drive management, remote file browsing, or needs to operate on
+  network storage content.
 ---
 
-# OpenList 文件管理技能
+# OpenList File Management Skill
 
-通过 `scripts/openlist.sh` 调用 OpenList HTTP API，
-实现对 OpenList 实例的完整文件管理能力。
+Calls the OpenList HTTP API through `scripts/openlist.sh`,
+providing full file management for an OpenList instance.
 
 ---
 
-## 目录结构
+## Directory Structure
 
 ```text
 workspace/skills/qnap-openlist/
-├── SKILL.md              ← 本文件（Agent 运行时读取）
-├── config.json           ← 凭据文件（首次 login 后自动生成，勿手动编辑）
+├── SKILL.md              ← this file (read by the agent at runtime)
+├── config.json           ← credentials file (generated automatically after the first login; do not edit by hand)
 └── scripts/
-    └── openlist.sh       ← 核心脚本，所有命令的唯一入口
+    └── openlist.sh       ← core script, the single entry point for all commands
 ```
 
 ---
 
-## 运行环境要求
+## Runtime Requirements
 
-- **Shell**：QTS 内置 BusyBox ash（`/bin/sh`），无需 Python
-- **工具**：`curl`（系统内置）、`jq`（已下载到 `workspace/tools/jq`）
-- **可访问的 OpenList 实例**（本机或远程均可）
+- **Shell**: the BusyBox ash built into QTS (`/bin/sh`); no Python needed
+- **Tools**: `curl` (built into the system), `jq` (downloaded to `workspace/tools/jq`)
+- **A reachable OpenList instance** (local or remote)
 
 ---
 
-## 配置
+## Configuration
 
-### 方式 A — 自动登录（推荐）
+### Option A — Automatic login (recommended)
 
-首次使用时执行一次 login，凭据自动保存至 `config.json`：
+On first use, run login once; the credentials are saved to `config.json` automatically:
 
 ```bash
 sh skills/qnap-openlist/scripts/openlist.sh login \
@@ -47,11 +49,11 @@ sh skills/qnap-openlist/scripts/openlist.sh login \
     --password yourpassword
 ```
 
-后续所有命令无需再传 `--url` 和 `--token`，脚本自动读取 `config.json`。
+All later commands no longer need `--url` or `--token`; the script reads `config.json` automatically.
 
-### 方式 B — 每次传参
+### Option B — Pass parameters every time
 
-不依赖配置文件，每次调用时显式传入：
+Does not rely on the config file; pass them explicitly on every call:
 
 ```bash
 sh skills/qnap-openlist/scripts/openlist.sh list \
@@ -62,229 +64,229 @@ sh skills/qnap-openlist/scripts/openlist.sh list \
 
 ---
 
-## 使用原则
+## Usage Rules
 
-1. **先读后写**：所有修改操作（rename、move、copy、remove）前，先用 `list` 或 `get` 确认目标路径存在且正确。
-2. **禁止猜测路径**：不确定路径时先 `list` 逐层浏览，绝对不能用模糊路径直接执行写操作。
-3. **remove 需要 `--path`**：`--names` 为逗号分隔的名称列表，`--path` 指定所在目录。
-4. **搜索失败勿急于重建索引**：按顺序排查（见"搜索失败处理流程"），`index-build` 是最后手段。
-5. **机器读取结果用 `--json`**：自动化场景统一加 `--json`，人工浏览时不加。
-6. **QNAP 系统目录禁止操作**：`/etc`、`/usr`、`/bin` 等系统目录不在 OpenList 挂载范围内，无需担心，但仍需注意不要操作 NAS 共享根目录本身。
+1. **Read before write**: before any modifying operation (rename, move, copy, remove), use `list` or `get` to confirm the target path exists and is correct.
+2. **Never guess paths**: when unsure of a path, `list` and browse level by level first; never run a write operation on a vague path.
+3. **remove requires `--path`**: `--names` is a comma-separated list of names, and `--path` specifies the directory they are in.
+4. **Do not rush to rebuild the index when a search fails**: troubleshoot in order (see "Search Failure Handling"); `index-build` is the last resort.
+5. **Use `--json` when a machine reads the result**: always add `--json` in automated scenarios; omit it for manual browsing.
+6. **Do not touch QNAP system directories**: system directories such as `/etc`, `/usr` and `/bin` are not within the OpenList mounts, so there is no need to worry, but still take care not to operate on the NAS shared root directory itself.
 
 ---
 
-## 命令速查
+## Command Reference
 
-运行方式：`sh skills/qnap-openlist/scripts/openlist.sh <command> [options]`
+How to run: `sh skills/qnap-openlist/scripts/openlist.sh <command> [options]`
 
-### 文件操作
+### File Operations
 
-| 命令       | 功能           | 必需参数                      |
+| Command    | Function       | Required parameters           |
 |:-----------|:---------------|:------------------------------|
-| `login`    | 登录并保存凭据 | `--url --username --password` |
-| `list`     | 列出目录内容   | `--path`                      |
-| `dirs`     | 仅列出目录     | `--path`                      |
-| `get`      | 获取文件/目录元信息 | `--path`                 |
-| `search`   | 搜索文件       | `--keyword`                   |
-| `mkdir`    | 新建目录       | `--path`                      |
-| `rename`   | 重命名         | `--path --new-name`           |
-| `move`     | 移动文件或目录 | `--path --dst`                |
-| `recursive-move` | 递归移动（含子目录） | `--path --dst`      |
-| `copy`     | 复制文件或目录 | `--path --dst`                |
-| `remove`   | 删除文件或目录 | `--names --path`（名称列表 + 所在目录）|
-| `remove-empty-directory` | 清空空目录 | `--path`         |
-| `link`     | 获取下载直链   | `--path`                      |
-| `upload`   | 上传本地文件   | `--path --file`               |
-| `add-offline-download` | 添加离线下载任务 | `--path --urls` |
+| `login`    | Log in and save credentials | `--url --username --password` |
+| `list`     | List directory contents   | `--path`                      |
+| `dirs`     | List directories only     | `--path`                      |
+| `get`      | Get file/directory metadata | `--path`                 |
+| `search`   | Search files   | `--keyword`                   |
+| `mkdir`    | Create a directory       | `--path`                      |
+| `rename`   | Rename         | `--path --new-name`           |
+| `move`     | Move a file or directory | `--path --dst`                |
+| `recursive-move` | Recursive move (including subdirectories) | `--path --dst`      |
+| `copy`     | Copy a file or directory | `--path --dst`                |
+| `remove`   | Delete a file or directory | `--names --path`(name list + containing directory)|
+| `remove-empty-directory` | Remove empty directories | `--path`         |
+| `link`     | Get a direct download link   | `--path`                      |
+| `upload`   | Upload a local file   | `--path --file`               |
+| `add-offline-download` | Add an offline download task | `--path --urls` |
 
-### 批量操作
+### Batch Operations
 
-| 命令           | 功能           | 必需参数                                  |
+| Command        | Function       | Required parameters                       |
 |:---------------|:---------------|:------------------------------------------|
-| `batch-rename` | 批量重命名     | `--src-dir --rename-pairs`                |
-| `regex-rename` | 正则替换重命名 | `--src-dir --src-regex --dst-regex`       |
+| `batch-rename` | Batch rename     | `--src-dir --rename-pairs`                |
+| `regex-rename` | Rename by regex replacement | `--src-dir --src-regex --dst-regex`       |
 
-### 分享管理
+### Share Management
 
-| 命令             | 功能         | 必需参数    |
+| Command          | Function     | Required parameters |
 |:-----------------|:-------------|:------------|
-| `share-list`     | 列出所有分享 | 无          |
-| `share-create`   | 创建分享链接 | `--files`   |
-| `share-get`      | 获取分享详情 | `--id`      |
-| `share-update`   | 更新分享设置 | `--id`      |
-| `share-delete`   | 删除分享     | `--id`      |
+| `share-list`     | List all shares | None        |
+| `share-create`   | Create a share link | `--files`   |
+| `share-get`      | Get share details | `--id`      |
+| `share-update`   | Update share settings | `--id`      |
+| `share-delete`   | Delete a share | `--id`      |
 
-### 索引管理
+### Index Management
 
-| 命令               | 功能                         |
+| Command            | Function                     |
 |:-------------------|:-----------------------------|
-| `index-progress`   | 查看当前索引进度             |
-| `index-update`     | 增量更新指定目录的索引       |
-| `index-clear`      | 清除全部索引数据             |
-| `index-build`      | 全量重建索引（耗时，慎用）   |
+| `index-progress`   | Show current index progress             |
+| `index-update`     | Incrementally update the index of specified directories       |
+| `index-clear`      | Clear all index data             |
+| `index-build`      | Rebuild the full index (slow; use with caution)   |
 
-### 设置管理（管理员）
+### Settings Management (administrator)
 
-| 命令           | 功能         | 必需参数        |
+| Command        | Function     | Required parameters |
 |:---------------|:-------------|:----------------|
-| `settings-list`| 列出所有设置 | 无              |
-| `settings-get` | 获取单个设置 | `--key`         |
-| `settings-save`| 保存设置     | `--key --value` |
-| `settings-delete`| 删除设置   | `--key`         |
+| `settings-list`| List all settings | None            |
+| `settings-get` | Get a single setting | `--key`         |
+| `settings-save`| Save a setting | `--key --value` |
+| `settings-delete`| Delete a setting | `--key`         |
 
-### 存储管理（管理员）
+### Storage Management (administrator)
 
-| 命令             | 功能         | 必需参数          |
+| Command          | Function     | Required parameters |
 |:-----------------|:-------------|:------------------|
-| `storage-list`   | 列出存储挂载 | 无                |
-| `storage-get`    | 获取存储详情 | `--id`            |
-| `storage-create` | 创建存储挂载 | `--driver --mount-path` |
-| `storage-update` | 更新存储配置 | `--id --config`   |
-| `storage-delete` | 删除存储挂载 | `--id`            |
-| `storage-enable` | 启用存储     | `--id`            |
-| `storage-disable`| 禁用存储     | `--id`            |
-| `storage-load-all`| 重载全部存储| 无                |
+| `storage-list`   | List storage mounts | None              |
+| `storage-get`    | Get storage details | `--id`            |
+| `storage-create` | Create a storage mount | `--driver --mount-path` |
+| `storage-update` | Update storage configuration | `--id --config`   |
+| `storage-delete` | Delete a storage mount | `--id`            |
+| `storage-enable` | Enable a storage | `--id`            |
+| `storage-disable`| Disable a storage | `--id`            |
+| `storage-load-all`| Reload all storages| None              |
 
-### 驱动信息（管理员）
+### Driver Information (administrator)
 
-| 命令          | 功能         |
+| Command       | Function     |
 |:--------------|:-------------|
-| `driver-list` | 列出所有驱动 |
-| `driver-names`| 列出驱动名称 |
+| `driver-list` | List all drivers |
+| `driver-names`| List driver names |
 
 ---
 
-## 关键参数说明
+## Key Parameter Notes
 
-| 命令 | 补充参数 | 说明 |
+| Command | Additional parameters | Notes |
 |:-----|:---------|:-----|
-| `list` | `--page` `--per-page` `--refresh` | `--refresh` 强制刷新目录缓存 |
-| `search` | `--path` `--page` `--per-page` `--max-depth` `--no-api` | 默认先走 API 搜索，失败自动降级为目录遍历；`--max-depth` 控制遍历深度（默认 6） |
-| `move` / `copy` | `--new-name` | 可选，同时重命名；`--dst` 为目标目录路径 |
-| `remove` | `--names --path` | `--names` 为逗号分隔的名称列表，`--path` 为所在目录 |
-| `upload` | `--replace` `--async-upload` | `--replace` 覆盖同名文件；`--async-upload` 转为后台任务上传 |
-| `share-create` | `--files` `--password` `--expire-hours` | `--files` 为逗号分隔路径列表；`--expire-hours` 设置有效期（小时） |
-| `index-update` | `--paths` | 逗号分隔的目录路径，为空则更新全部 |
-| `index-build` | `--async` | 加 `--async` 以后台异步方式重建，避免请求超时 |
-| 全局 | `--json` `--quiet` | `--json` 输出机器可读 JSON；`--quiet` 只输出核心字段 |
+| `list` | `--page` `--per-page` `--refresh` | `--refresh` forces a refresh of the directory cache |
+| `search` | `--path` `--page` `--per-page` `--max-depth` `--no-api` | Uses API search first by default and automatically falls back to directory traversal on failure; `--max-depth` controls the traversal depth (default 6) |
+| `move` / `copy` | `--new-name` | Optional, renames at the same time; `--dst` is the destination directory path |
+| `remove` | `--names --path` | `--names` is a comma-separated list of names, `--path` is the directory they are in |
+| `upload` | `--replace` `--async-upload` | `--replace` overwrites a file with the same name; `--async-upload` uploads as a background task |
+| `share-create` | `--files` `--password` `--expire-hours` | `--files` is a comma-separated list of paths; `--expire-hours` sets the validity period (hours) |
+| `index-update` | `--paths` | Comma-separated directory paths; if empty, updates everything |
+| `index-build` | `--async` | Add `--async` to rebuild asynchronously in the background and avoid request timeouts |
+| Global | `--json` `--quiet` | `--json` outputs machine-readable JSON; `--quiet` outputs only the core fields |
 
 ---
 
-## 决策流程
+## Decision Flow
 
-### 目录浏览
+### Directory Browsing
 
 ```text
-用户要查看某个路径的内容
+User wants to view the contents of a path
     ↓
 list --path <dir> --json
-    ↓ 如果路径不确定
-list 从父级目录开始，逐层定位
-    ↓ 只需确认某对象是否存在
+    ↓ if the path is uncertain
+list starting from the parent directory, locate level by level
+    ↓ only need to confirm whether an object exists
 get --path <path>
 ```
 
-### 搜索失败处理流程
+### Search Failure Handling
 
 ```text
-search --keyword <keyword> 无结果
-    ↓ 第一步
-更换关键词（更短、更模糊、不同扩展名）
-    ↓ 仍无结果
-list 逐级手动浏览定位
-    ↓ 仍找不到，怀疑索引未建立
-index-update --paths "/目标目录"   （增量更新，代价小）
-    ↓ 仍无结果，且确认索引损坏或首次配置
-index-build --async               （最后手段）
+search --keyword <keyword> returns no results
+    ↓ step 1
+Change the keyword (shorter, fuzzier, different extension)
+    ↓ still no results
+list and browse manually level by level to locate it
+    ↓ still not found, suspect the index was never built
+index-update --paths "/target-dir"   (incremental update, low cost)
+    ↓ still no results, and the index is confirmed corrupt or this is the first setup
+index-build --async               (last resort)
 ```
 
-**禁止在搜索无结果后立即触发 `index-build`。**
+**Do not trigger `index-build` immediately after a search returns no results.**
 
-### 写操作流程
+### Write Operation Flow
 
 ```text
-rename / move / copy / remove 前：
+Before rename / move / copy / remove:
     ↓
-先 get --path <path> 确认目标存在且路径正确
+First get --path <path> to confirm the target exists and the path is correct
     ↓
-执行操作
-    ↓ 操作完成后（可选）
-list 父目录验证结果
+Run the operation
+    ↓ after the operation (optional)
+list the parent directory to verify the result
 ```
 
 ---
 
-## 输出格式
+## Output Format
 
-所有命令统一输出 JSON：
+All commands output JSON uniformly:
 
 ```json
-// 成功
+// Success
 {"code": 200, "message": "success", "data": {...}}
 
-// 失败
-{"code": 400, "message": "错误说明", "data": null}
+// Failure
+{"code": 400, "message": "error description", "data": null}
 ```
 
-分享链接格式：`http://<host>/@s/<share_id>`，由 `share-create` 和 `share-get` 的响应中的 `share_link` 字段直接提供，无需手动拼接。
+Share link format: `http://<host>/@s/<share_id>`. It is provided directly in the `share_link` field of the `share-create` and `share-get` responses; no manual assembly is needed.
 
 ---
 
-## 典型调用示例
+## Typical Usage Examples
 
 ```bash
-# 列出根目录（JSON 输出）
+# List the root directory (JSON output)
 sh skills/qnap-openlist/scripts/openlist.sh list --path / --json
 
-# 确认路径是否存在
+# Confirm whether a path exists
 sh skills/qnap-openlist/scripts/openlist.sh get --path /Quark/docs
 
-# 搜索关键词（先走 API，自动降级到遍历）
+# Search by keyword (API first, automatically falls back to traversal)
 sh skills/qnap-openlist/scripts/openlist.sh search --path /Quark --keyword report --json
 
-# 获取文件下载直链
+# Get a direct download link for a file
 sh skills/qnap-openlist/scripts/openlist.sh link --path /Quark/video.mp4 --json
 
-# 上传本地文件（覆盖同名）
+# Upload a local file (overwrite same name)
 sh skills/qnap-openlist/scripts/openlist.sh upload \
     --path /Backup/ --file /share/Download/report.pdf --replace
 
-# 批量正则重命名
+# Batch regex rename
 sh skills/qnap-openlist/scripts/openlist.sh regex-rename \
     --src-dir /Quark/videos \
     --src-regex "^(.*)\\.MP4$" \
     --dst-regex "\1.mp4"
 
-# 创建带密码的分享链接（24 小时有效）
+# Create a password-protected share link (valid for 24 hours)
 sh skills/qnap-openlist/scripts/openlist.sh share-create \
     --files /Quark/report.pdf --password abc123 --expire-hours 24 --json
 
-# 增量更新指定目录索引
+# Incrementally update the index of a specified directory
 sh skills/qnap-openlist/scripts/openlist.sh index-update --paths /Quark --json
 
-# 全量重建索引（异步，适合大库）
+# Rebuild the full index (asynchronous, suited to large libraries)
 sh skills/qnap-openlist/scripts/openlist.sh index-build --async --json
 ```
 
 ---
 
-## 注意事项
+## Notes
 
-- `config.json` 存储于 `skills/qnap-openlist/config.json`，包含 token 明文，权限已设为 600，勿复制到其他位置。
-- token 有效期由 OpenList 服务端配置决定，若出现 401 错误请重新执行 `login`。
-- 上传大文件时建议加 `--async-upload`，避免因 HTTP 请求超时（默认 300 秒）导致失败。
-- `index-build` 会对 OpenList 服务端造成较大 I/O 压力，QNAP 低功耗机型在高负载磁盘同时运行时慎用。
+- `config.json` is stored at `skills/qnap-openlist/config.json`. It contains the token in plain text, its permissions are set to 600, and it must not be copied elsewhere.
+- The token lifetime is determined by the OpenList server configuration; if a 401 error appears, run `login` again.
+- When uploading large files, add `--async-upload` to avoid failures caused by the HTTP request timeout (300 seconds by default).
+- `index-build` puts heavy I/O pressure on the OpenList server; use it with caution on low-power QNAP models while the disks are under heavy load.
 
 ---
 
-## 自定义错误码
+## Custom Error Codes
 
-脚本在无法到达服务端或发生客户端异常时，返回以下自定义错误码：
+When the server cannot be reached or a client-side exception occurs, the script returns the following custom error codes:
 
-| 错误码 | 说明 | 处理建议 |
+| Error code | Description | Suggested action |
 |:-------|:-----|:---------|
-| `997`  | 请求超时 | 服务器响应过慢或网络延迟；索引类操作已设为 120s，可检查服务端状态或加 `--async` |
-| `998`  | 连接失败 | OpenList 实例地址不可达；检查 `--url` 是否正确、服务是否运行、防火墙是否放行 |
-| `999`  | 客户端请求异常 | 参数格式错误（如 `--config` JSON 非法）或未知 Python 异常；检查输入参数 |
+| `997`  | Request timeout | The server responds too slowly or the network is delayed; index operations are already set to 120s; check the server status or add `--async` |
+| `998`  | Connection failed | The OpenList instance address is unreachable; check that `--url` is correct, the service is running, and the firewall allows the connection |
+| `999`  | Client request error | Malformed parameters (e.g. invalid `--config` JSON) or an unknown Python exception; check the input parameters |
 
-注意：`200` 为成功，其他 3 位/4 位错误码为 OpenList 服务端原生错误码。
+Note: `200` means success; other 3-digit/4-digit error codes are native OpenList server error codes.

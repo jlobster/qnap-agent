@@ -1,53 +1,53 @@
 #!/bin/sh
 ########################################
-# safe-rm.sh - QNAP Agent 安全删除工具
-# 版本: 3.3
+# safe-rm.sh - QNAP Agent safe delete tool
+# Version: 3.3
 #
-# 更新记录:
-#   v3.3 空目录清理：先删除 .@__thumb，再逐层 rmdir 所有空目录，不残留空父目录
-#   v3.2 目录合并逻辑：回收站已有同名目录时，自动对比目录结构并重命名冲突文件
-#   v3.1 目录安全删除：检测到回收站同名目录则报错退出（原逻辑）
-#        ↓ 实际需求改为 v3.2 的合并逻辑
-#   v3.0 目录操作支持：支持直接移动整个目录到回收站
-#   v2.x 文件重命名：[n] 版本号机制避免覆盖
+# Changelog:
+#   v3.3 Empty directory cleanup: delete .@__thumb first, then rmdir every empty directory level by level, leaving no empty parent directories
+#   v3.2 Directory merge logic: when the Recycle Bin already has a directory with the same name, compare the directory structures and rename conflicting files automatically
+#   v3.1 Safe directory delete: if a directory with the same name exists in the Recycle Bin, report an error and exit (original logic)
+#        ↓ the actual requirement changed to the merge logic of v3.2
+#   v3.0 Directory support: move an entire directory to the Recycle Bin directly
+#   v2.x File renaming: the [n] version number mechanism avoids overwriting
 #
-# 用法：
-#   safe-rm.sh [-r] [-f] <文件> [文件2 ...]      删除（进回收站）
-#   safe-rm.sh --list   [<共享名>|all]            列出回收站内容
-#   safe-rm.sh --size   [<共享名>|all]            查看回收站占用空间
-#   safe-rm.sh --restore <回收站精确路径>          恢复文件
-#              [--overwrite|--rename]              冲突处理（agent确认后传入）
+# Usage:
+#   safe-rm.sh [-r] [-f] <file> [file2 ...]      Delete (into the Recycle Bin)
+#   safe-rm.sh --list   [<share-name>|all]        List Recycle Bin contents
+#   safe-rm.sh --size   [<share-name>|all]        Show Recycle Bin space usage
+#   safe-rm.sh --restore <exact-recycle-path>     Restore a file
+#              [--overwrite|--rename]              Conflict handling (passed in after the agent confirms)
 #   safe-rm.sh -h
 #
 # ────────────────────────────────────────
-# 目录结构
+# Directory structure
 # ────────────────────────────────────────
 #
-#   /share/.qpkg/qnap-agent/        ← AGENT_HOME（插件根目录）
-#   ├── picoclaw                    ← 二进制
-#   ├── picoclaw-launcher           ← 二进制
+#   /share/.qpkg/qnap-agent/        ← AGENT_HOME (QPKG root directory)
+#   ├── picoclaw                    ← binary
+#   ├── picoclaw-launcher           ← binary
 #   ├── workspace/                  ← PICOCLAW_DIR
 #   │   └── tools/
-#   │       └── safe-rm.sh          ← 本脚本
+#   │       └── safe-rm.sh          ← this script
 #   └── tmp/
-#       └── @Recycle/               ← 本地回收站（LOCAL_RECYCLE）
+#       └── @Recycle/               ← local Recycle Bin (LOCAL_RECYCLE)
 #
 # ────────────────────────────────────────
-# 共享文件夹判断依据
+# How a shared folder is identified
 # ────────────────────────────────────────
-# QNAP 每个共享文件夹在 /share/<名> 下有软链接。
-# 检查 /share/<目录名> 软链接是否存在来判断是否为共享文件夹。
+# Every QNAP shared folder has a symlink under /share/<name>.
+# Whether /share/<dir-name> exists as a symlink decides whether a path is in a shared folder.
 #
-# 有软链接 → 共享文件夹 → 进 <共享根>/@Recycle/
-# 无软链接 → 系统目录   → 进 /share/.qpkg/qnap-agent/tmp/@Recycle/
+# Has a symlink → shared folder → goes to <share-root>/@Recycle/
+# No symlink     → system directory → goes to /share/.qpkg/qnap-agent/tmp/@Recycle/
 #
 # ────────────────────────────────────────
-# --restore 设计原则
+# --restore design principles
 # ────────────────────────────────────────
-# · 只接受 @Recycle 内的精确路径（含 [x] 后缀）
-# · 自动从目录结构还原原始路径
-# · 目标已存在时：报错退出，不覆盖，除非明确传 --overwrite 或 --rename
-# · 所有版本选择、冲突决策均由 agent 完成，脚本不交互
+# · Only accepts an exact path inside @Recycle (including the [x] suffix)
+# · Restores the original path automatically from the directory structure
+# · If the target already exists: report an error and exit without overwriting, unless --overwrite or --rename is passed explicitly
+# · All version choices and conflict decisions are made by the agent; the script is not interactive
 #
 ########################################
 
@@ -66,29 +66,29 @@ log_error() { printf '[safe-rm] ERROR %s\n' "$1" >&2; }
 
 usage() {
     cat << 'USAGE'
-用法:
-  删除（进回收站）:
-    safe-rm.sh [-r] [-f] <文件或目录> [...]
+Usage:
+  Delete (into the Recycle Bin):
+    safe-rm.sh [-r] [-f] <file-or-directory> [...]
 
-  查看回收站:
-    safe-rm.sh --list  [<共享名>|all]      列出文件与大小
-    safe-rm.sh --size  [<共享名>|all]      仅显示占用空间汇总
+  View the Recycle Bin:
+    safe-rm.sh --list  [<share-name>|all]      List files and sizes
+    safe-rm.sh --size  [<share-name>|all]      Show only the space usage summary
 
-  恢复文件（单文件，需指定回收站精确路径）:
-    safe-rm.sh --restore <@Recycle内精确路径>
-    safe-rm.sh --restore <路径> --overwrite  目标已存在时覆盖
-    safe-rm.sh --restore <路径> --rename      目标已存在时重命名保留两者
+  Restore a file (single file; the exact Recycle Bin path is required):
+    safe-rm.sh --restore <exact-path-inside-@Recycle>
+    safe-rm.sh --restore <path> --overwrite  Overwrite if the target already exists
+    safe-rm.sh --restore <path> --rename      Rename to keep both if the target already exists
 
-  选项:
-    -r, -R       递归（仅限非共享路径）
-    -f           强制模式（跳过不存在文件报错）
-    -h           帮助
+  Options:
+    -r, -R       Recursive (non-shared paths only)
+    -f           Force mode (do not report an error for missing files)
+    -h           Help
 USAGE
     exit 0
 }
 
 # ══════════════════════════════════════════════
-# 工具函数
+# Helper functions
 # ══════════════════════════════════════════════
 
 abs_path_of() {
@@ -142,7 +142,7 @@ strip_version() {
 }
 
 # ══════════════════════════════════════════════
-# 共享文件夹识别
+# Shared folder detection
 # ══════════════════════════════════════════════
 
 find_share_root() {
@@ -150,9 +150,9 @@ find_share_root() {
     local candidate name
     case "$abs" in
         /share/CACHEDEV*_DATA/*/*)
-            # 路径可能是物理路径（/share/CACHEDEV2_DATA/HAMRAH/...）
-            # 或已经过 readlink-f 解析的路径（/share/CACHEDEV2_DATA/HAMRAH/...）
-            # 需要判断第二层目录名是否为软链接，从而确定共享文件夹
+            # The path may be a physical path (/share/CACHEDEV2_DATA/HAMRAH/...)
+            # or a path already resolved by readlink -f (/share/CACHEDEV2_DATA/HAMRAH/...)
+            # Check whether the second-level directory name is a symlink to determine the shared folder
             candidate=$(echo "$abs" | sed 's|\(/share/CACHEDEV[^/]*_DATA/[^/]*\)/.*|\1|')
             name=$(basename "$candidate")
             if [ -L "/share/$name" ]; then
@@ -162,22 +162,22 @@ find_share_root() {
             fi
             ;;
         /share/*/*)
-            # 支持通过软链接名直接访问的路径，如 /share/HAMRAH/...
-            # 软链接可能指向相对路径（如 CACHEDEV2_DATA/HAMRAH）或绝对路径
-            # readlink -f 会解析软链接到完整路径，需从中提取共享根目录
+            # Supports paths accessed directly through the symlink name, e.g. /share/HAMRAH/...
+            # The symlink may point to a relative path (e.g. CACHEDEV2_DATA/HAMRAH) or an absolute path
+            # readlink -f resolves the symlink to the full path, from which the share root must be extracted
             local first_part real_path share_name
             first_part=$(echo "$abs" | sed 's|\(/share/[^/]*\)/.*|\1|')
             if [ -L "$first_part" ]; then
                 real_path=$(readlink -f "$first_part" 2>/dev/null)
-                # 从 real_path 提取共享根目录（/share/<name>）
-                # real_path 可能是 /share/CACHEDEV2_DATA/HAMRAH 或相对路径 CACHEDEV2_DATA/HAMRAH
+                # Extract the share root (/share/<name>) from real_path
+                # real_path may be /share/CACHEDEV2_DATA/HAMRAH or the relative path CACHEDEV2_DATA/HAMRAH
                 share_name=$(basename "$first_part")
-                # 构造标准格式的共享根路径
+                # Build the share root path in standard form
                 if echo "$real_path" | grep -q '^/share/'; then
-                    # 绝对路径：提取 /share/<name> 部分
+                    # Absolute path: extract the /share/<name> part
                     echo "$real_path" | sed "s|\(/share/$share_name\).*|\1|"
                 else
-                    # 相对路径：拼接 /share/<name>
+                    # Relative path: assemble /share/<name>
                     echo "/share/$share_name"
                 fi
             else
@@ -209,7 +209,7 @@ resolve_share_name() {
 }
 
 # ══════════════════════════════════════════════
-# 子命令实现
+# Subcommand implementations
 # ══════════════════════════════════════════════
 
 cmd_list() {
@@ -222,7 +222,7 @@ cmd_list() {
         local resolved
         resolved=$(resolve_share_name "$target")
         if [ -z "$resolved" ]; then
-            log_error "找不到共享文件夹：$target"
+            log_error "Shared folder not found: $target"
             exit 1
         fi
         share_list="$resolved"
@@ -240,8 +240,8 @@ cmd_list() {
         files=$(find "$recycle_dir" -type f 2>/dev/null | sort)
         [ -z "$files" ] && continue
 
-        printf '\n[共享文件夹: %s]\n' "$share_name"
-        printf '%-60s %10s  %16s  %s\n' "回收站路径（相对）" "大小" "修改时间" "原始文件名"
+        printf '\n[Shared folder: %s]\n' "$share_name"
+        printf '%-60s %10s  %16s  %s\n' "Recycle Bin path (relative)" "Size" "Modified" "Original name"
         printf '%s\n' "----------------------------------------------------------------------------------------------------------------------------"
 
         echo "$files" | while IFS= read -r fpath; do
@@ -269,7 +269,7 @@ cmd_list() {
         total_bytes=$(dir_bytes "$recycle_dir")
         local total_files
         total_files=$(find "$recycle_dir" -type f 2>/dev/null | wc -l)
-        printf '\n  小计：%d 个文件，%s\n' "$total_files" "$(human_size "$total_bytes")"
+        printf '\n  Subtotal: %d files, %s\n' "$total_files" "$(human_size "$total_bytes")"
     done
 
     if [ -z "$target" ] || [ "$target" = "all" ]; then
@@ -277,7 +277,7 @@ cmd_list() {
             local lfiles
             lfiles=$(find "$LOCAL_RECYCLE" -type f 2>/dev/null | wc -l)
             if [ "$lfiles" -gt 0 ]; then
-                printf '\n[本地回收站: %s]\n' "$LOCAL_RECYCLE"
+                printf '\n[Local Recycle Bin: %s]\n' "$LOCAL_RECYCLE"
                 find "$LOCAL_RECYCLE" -type f 2>/dev/null | sort | while IFS= read -r fpath; do
                     local rel="${fpath#$LOCAL_RECYCLE}"
                     local fsize
@@ -288,7 +288,7 @@ cmd_list() {
                 done
                 local lbytes
                 lbytes=$(dir_bytes "$LOCAL_RECYCLE")
-                printf '\n  小计：%d 个文件，%s\n' "$lfiles" "$(human_size "$lbytes")"
+                printf '\n  Subtotal: %d files, %s\n' "$lfiles" "$(human_size "$lbytes")"
             fi
         fi
     fi
@@ -304,7 +304,7 @@ cmd_size() {
         local resolved
         resolved=$(resolve_share_name "$target")
         if [ -z "$resolved" ]; then
-            log_error "找不到共享文件夹：$target"
+            log_error "Shared folder not found: $target"
             exit 1
         fi
         share_list="$resolved"
@@ -320,7 +320,7 @@ cmd_size() {
         bytes=$(dir_bytes "$recycle_dir")
         local files
         files=$(find "$recycle_dir" -type f 2>/dev/null | wc -l)
-        printf '  %-20s %d 个文件  %s\n' "$share_name" "$files" "$(human_size "$bytes")"
+        printf '  %-20s %d files  %s\n' "$share_name" "$files" "$(human_size "$bytes")"
     done
 
     if [ -z "$target" ] || [ "$target" = "all" ]; then
@@ -330,7 +330,7 @@ cmd_size() {
             local lfiles
             lfiles=$(find "$LOCAL_RECYCLE" -type f 2>/dev/null | wc -l)
             [ "$lfiles" -gt 0 ] && \
-                printf '  %-20s %d 个文件  %s\n' "[本地回收站]" "$lfiles" "$(human_size "$lbytes")"
+                printf '  %-20s %d files  %s\n' "[Local Recycle Bin]" "$lfiles" "$(human_size "$lbytes")"
         fi
     fi
 }
@@ -340,7 +340,7 @@ cmd_restore() {
     local conflict_mode="$2"
 
     if [ ! -f "$recycle_path" ]; then
-        log_error "路径不存在或不是文件：$recycle_path"
+        log_error "Path does not exist or is not a file: $recycle_path"
         exit 1
     fi
 
@@ -348,7 +348,7 @@ cmd_restore() {
         *"/@Recycle/"*)  ;;
         "${LOCAL_RECYCLE}"*) ;;
         *)
-            log_error "路径不在回收站目录中：$recycle_path"
+            log_error "Path is not inside a Recycle Bin directory: $recycle_path"
             exit 1
             ;;
     esac
@@ -368,17 +368,17 @@ cmd_restore() {
             local rel_dir
             rel_dir=$(dirname "$rel_under_recycle")
 
-            # 删除时保存的是完整软链接路径 (如 share/Public/dir/file.txt)，
-            # 恢复时需要剥离 share/<共享名>/ 前缀，避免路径嵌套。
-            # 例如: share/Public/docs/file.txt → docs/file.txt
+            # On delete, the full symlink path is stored (e.g. share/Public/dir/file.txt),
+            # so on restore the share/<share-name>/ prefix must be stripped to avoid nested paths.
+            # Example: share/Public/docs/file.txt → docs/file.txt
             local raw_dir="$rel_dir"
             case "$raw_dir" in
                 share/*/*)
-                    # 剥离 share/<share_name>/ 前缀
+                    # Strip the share/<share_name>/ prefix
                     raw_dir=$(echo "$raw_dir" | sed 's|^share/[^/]*/||')
                     ;;
                 share/*)
-                    # 如果是 share/<name> 本身（根目录下的文件）
+                    # If it is share/<name> itself (a file in the root directory)
                     raw_dir="."
                     ;;
             esac
@@ -399,13 +399,13 @@ cmd_restore() {
     local dest_dir
     dest_dir=$(dirname "$dest_path")
 
-    log_info "回收站路径 : $recycle_path"
-    log_info "还原目标   : $dest_path"
+    log_info "Recycle Bin path : $recycle_path"
+    log_info "Restore target  : $dest_path"
 
     if [ -e "$dest_path" ]; then
         case "$conflict_mode" in
             overwrite)
-                log_info "目标已存在，执行覆盖（--overwrite）"
+                log_info "Target already exists, overwriting (--overwrite)"
                 ;;
             rename)
                 local n=1
@@ -424,13 +424,13 @@ cmd_restore() {
                     n=$((n + 1))
                 done
                 dest_path="$new_dest"
-                log_info "目标已存在，将恢复为：$dest_path（--rename）"
+                log_info "Target already exists, restoring as: $dest_path (--rename)"
                 ;;
             *)
-                log_error "目标路径已存在文件：$dest_path"
-                log_error "请选择冲突处理方式后重新调用："
-                log_error "  --overwrite  覆盖现有文件"
-                log_error "  --rename     保留现有文件，恢复的文件自动重命名"
+                log_error "A file already exists at the target path: $dest_path"
+                log_error "Choose a conflict handling option and call again:"
+                log_error "  --overwrite  overwrite the existing file"
+                log_error "  --rename     keep the existing file; the restored file is renamed automatically"
                 exit 2
                 ;;
         esac
@@ -438,25 +438,25 @@ cmd_restore() {
 
     if [ ! -d "$dest_dir" ]; then
         mkdir -p "$dest_dir" 2>/dev/null || {
-            log_error "无法创建目标目录：$dest_dir"
+            log_error "Cannot create the target directory: $dest_dir"
             exit 1
         }
-        log_info "目标目录不存在，已创建：$dest_dir"
+        log_info "Target directory did not exist, created: $dest_dir"
     fi
 
     if mv "$recycle_path" "$dest_path" 2>/dev/null; then
-        log_info "恢复成功：$dest_path"
+        log_info "Restore succeeded: $dest_path"
         local recycle_sub_dir
         recycle_sub_dir=$(dirname "$recycle_path")
         rmdir "$recycle_sub_dir" 2>/dev/null || true
     else
-        log_error "恢复失败（权限不足？）：$recycle_path → $dest_path"
+        log_error "Restore failed (insufficient permissions?): $recycle_path → $dest_path"
         exit 1
     fi
 }
 
 # ══════════════════════════════════════════════
-# 删除逻辑核心
+# Core delete logic
 # ══════════════════════════════════════════════
 
 get_recycle_name() {
@@ -470,72 +470,72 @@ get_recycle_name() {
 }
 
 # ══════════════════════════════════════════════
-# 合并目录到回收站（同名目录已存在时调用）
-# 对比两个目录树，同名文件在回收站中重命名后移入
+# Merge a directory into the Recycle Bin (called when a directory with the same name already exists)
+# Compare the two directory trees; files with the same name are renamed in the Recycle Bin before being moved in
 # ══════════════════════════════════════════════
 
 merge_dirs_to_recycle() {
-    local src_dir="$1"          # 原始目录路径
-    local recycle_dir="$2"      # 回收站中同名目录路径
-    local share_root="$3"       # 共享文件夹根路径
+    local src_dir="$1"          # original directory path
+    local recycle_dir="$2"      # path of the same-named directory in the Recycle Bin
+    local share_root="$3"       # shared folder root path
     local filename
     filename=$(basename "$src_dir")
 
-    # 递归遍历原始目录中的每个文件/目录
+    # Recursively walk every file/directory in the original directory
     find "$src_dir" -print0 2>/dev/null | while IFS= read -r -d '' item; do
-        local rel_path="${item#$src_dir}"   # 相对路径（含开头的 /）
+        local rel_path="${item#$src_dir}"   # relative path (including the leading /)
         local abs_dest="${recycle_dir}${rel_path}"
         local abs_dest_dir
         abs_dest_dir=$(dirname "$abs_dest")
 
         if [ -d "$item" ]; then
-            # 子目录：直接在回收站同名目录中创建对应子目录结构
+            # Subdirectory: create the matching subdirectory structure directly in the same-named Recycle Bin directory
             mkdir -p "$abs_dest" 2>/dev/null
         else
-            # 文件：确保父目录存在
+            # File: make sure the parent directory exists
             mkdir -p "$abs_dest_dir" 2>/dev/null
 
             if [ -f "$abs_dest" ]; then
-                # 回收站已有同名文件 → 重命名后移入（[1], [2]...）
+                # The Recycle Bin already has a file with the same name → rename it before moving in ([1], [2]...)
                 local base dest_name
                 base=$(basename "$item")
                 dest_name=$(get_recycle_name "$abs_dest_dir" "$base")
-                log_info "  重命名 → ${dest_name}（已存在同名）"
+                log_info "  Renamed → ${dest_name} (same name already exists)"
                 if mv "$item" "${abs_dest_dir}/${dest_name}" 2>/dev/null; then
                     RECYCLED_COUNT=$((RECYCLED_COUNT+1))
                 else
-                    log_error "移动失败: $item"
+                    log_error "Move failed: $item"
                     ERROR_COUNT=$((ERROR_COUNT+1))
                 fi
             else
-                # 回收站无同名文件 → 直接移动
+                # No file with the same name in the Recycle Bin → move directly
                 if mv "$item" "$abs_dest" 2>/dev/null; then
                     RECYCLED_COUNT=$((RECYCLED_COUNT+1))
                 else
-                    log_error "移动失败: $item"
+                    log_error "Move failed: $item"
                     ERROR_COUNT=$((ERROR_COUNT+1))
                 fi
             fi
         fi
     done
 
-    # ── 清理源目录中的空子目录（从内到外逐层删除）────────────────
-    # 第1步：删除所有 .@__thumb（QNAP缩略图缓存目录）
+    # ── Clean up empty subdirectories in the source directory (delete level by level, innermost first) ────────────────
+    # Step 1: delete all .@__thumb (QNAP thumbnail cache directories)
     find "$src_dir" -name ".@__thumb" -type d 2>/dev/null | while IFS= read -r td; do
-        rmdir "$td" 2>/dev/null && log_info "  清理缩略图缓存: $td"
+        rmdir "$td" 2>/dev/null && log_info "  Cleaned thumbnail cache: $td"
     done
 
-    # 第2步：从内到外逐层删除所有空目录
+    # Step 2: delete all empty directories level by level, innermost first
     find "$src_dir" -depth -type d 2>/dev/null | while IFS= read -r empty_dir; do
-        rmdir "$empty_dir" 2>/dev/null && log_info "  清理空目录: $empty_dir"
+        rmdir "$empty_dir" 2>/dev/null && log_info "  Cleaned empty directory: $empty_dir"
     done
 
-    # 第3步：尝试删除源目录自身
+    # Step 3: try to delete the source directory itself
     if rmdir "$src_dir" 2>/dev/null; then
-        log_info "→ @Recycle: $filename（目录合并）"
+        log_info "→ @Recycle: $filename (directory merge)"
         RECYCLED_COUNT=$((RECYCLED_COUNT+1))
     else
-        log_info "  目录仍有残留内容，已保留: $src_dir"
+        log_info "  Directory still has remaining content, kept: $src_dir"
     fi
 }
 
@@ -545,37 +545,37 @@ move_share_file() {
 
     if [ ! -e "$target" ]; then
         [ "$FORCE" -eq 1 ] && return 0
-        log_error "文件不存在: $target"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1
+        log_error "File does not exist: $target"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     if [ -d "$target" ]; then
-        # 目录：同名目录已存在时，遍历对比同名文件并重命名后移入
+        # Directory: if a same-named directory already exists, walk it, compare same-named files and rename them before moving in
         abs=$(abs_path_of "$target")
         if [ "$abs" = "ERROR_INVALID_PATH" ] || [ -z "$abs" ]; then
-            log_error "无法解析目录的绝对路径: $target"
+            log_error "Cannot resolve the absolute path of the directory: $target"
             ERROR_COUNT=$((ERROR_COUNT+1)); return 1
         fi
 
         share_root=$(find_share_root "$abs")
         if [ -z "$share_root" ]; then
-            log_error "无法定位所属共享文件夹（路径: $abs）"
+            log_error "Cannot locate the owning shared folder (path: $abs)"
             ERROR_COUNT=$((ERROR_COUNT+1)); return 1
         fi
         filename=$(basename "$abs")
         recycle_target="${share_root}/@Recycle/${filename}"
 
         if [ -e "$recycle_target" ]; then
-            # 同名目录已存在 → 对比结构，同名文件重命名后再移入
-            log_info "回收站已有同名目录，将对比并合并: $filename"
+            # Same-named directory already exists → compare structures, rename same-named files, then move them in
+            log_info "The Recycle Bin already has a directory with the same name, comparing and merging: $filename"
             merge_dirs_to_recycle "$abs" "$recycle_target" "$share_root"
             return
         fi
 
         if mv "$abs" "${share_root}/@Recycle/${filename}" 2>/dev/null; then
-            log_info "→ @Recycle: $abs (目录)"
+            log_info "→ @Recycle: $abs (directory)"
             RECYCLED_COUNT=$((RECYCLED_COUNT+1))
         else
-            log_error "移动目录失败（权限不足？）: $abs"
+            log_error "Move directory failed (insufficient permissions?): $abs"
             ERROR_COUNT=$((ERROR_COUNT+1)); return 1
         fi
         return
@@ -583,19 +583,19 @@ move_share_file() {
 
     abs=$(abs_path_of "$target")
     if [ "$abs" = "ERROR_INVALID_PATH" ]; then
-        log_error "无法解析目标的绝对路径: $target"
+        log_error "Cannot resolve the absolute path of the target: $target"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     share_root=$(find_share_root "$abs")
     if [ -z "$share_root" ] || [ "$abs" = "$share_root" ]; then
-        log_error "无效路径或为共享根目录: $abs"
+        log_error "Invalid path or it is a shared root directory: $abs"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     case "$abs" in
         "${share_root}/@Recycle"*)
-            log_error "拒绝操作回收站目录: $abs"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1 ;;
+            log_error "Refusing to operate on a Recycle Bin directory: $abs"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1 ;;
     esac
 
     filename=$(basename "$abs")
@@ -611,7 +611,7 @@ move_share_file() {
     fi
 
     mkdir -p "$recycle_dir" 2>/dev/null || {
-        log_error "无法创建回收站目录: $recycle_dir"
+        log_error "Cannot create the Recycle Bin directory: $recycle_dir"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     }
 
@@ -619,10 +619,10 @@ move_share_file() {
 
     if mv "$abs" "${recycle_dir}/${recycle_name}" 2>/dev/null; then
         log_info "→ @Recycle: $abs"
-        [ "$recycle_name" != "$filename" ] && log_info "  (重命名 → ${recycle_name} 避免覆盖)"
+        [ "$recycle_name" != "$filename" ] && log_info "  (renamed → ${recycle_name} to avoid overwriting)"
         RECYCLED_COUNT=$((RECYCLED_COUNT+1))
     else
-        log_error "移动失败（权限不足？）: $abs"
+        log_error "Move failed (insufficient permissions?): $abs"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 }
@@ -633,23 +633,23 @@ move_local_file() {
 
     if [ ! -e "$target" ]; then
         [ "$FORCE" -eq 1 ] && return 0
-        log_error "路径不存在: $target"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1
+        log_error "Path does not exist: $target"; ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     if [ -d "$target" ] && [ "$RECURSIVE" -eq 0 ]; then
-        log_error "$target 是目录，请使用 -r 参数"
+        log_error "$target is a directory, use the -r option"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     abs=$(abs_path_of "$target")
     if [ "$abs" = "ERROR_INVALID_PATH" ] || [ -z "$abs" ]; then
-        log_error "无法解析绝对路径，中断本地安全删除以防误伤"
+        log_error "Cannot resolve the absolute path, aborting the local safe delete to prevent accidental damage"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 
     case "$abs" in
         "$LOCAL_RECYCLE"*)
-            log_error "拒绝操作本地回收站: $abs"
+            log_error "Refusing to operate on the local Recycle Bin: $abs"
             ERROR_COUNT=$((ERROR_COUNT+1)); return 1 ;;
     esac
 
@@ -657,15 +657,15 @@ move_local_file() {
     dest_dir=$(dirname "$dest_path")
 
     mkdir -p "$dest_dir" 2>/dev/null || {
-        log_error "无法创建本地回收站目录: $dest_dir"
+        log_error "Cannot create the local Recycle Bin directory: $dest_dir"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     }
 
     if mv -f "$abs" "$dest_path" 2>/dev/null; then
-        log_info "→ 本地回收站: $abs"
+        log_info "→ Local Recycle Bin: $abs"
         RECYCLED_COUNT=$((RECYCLED_COUNT+1))
     else
-        log_error "移动失败（权限不足？）: $abs"
+        log_error "Move failed (insufficient permissions?): $abs"
         ERROR_COUNT=$((ERROR_COUNT+1)); return 1
     fi
 }
@@ -687,7 +687,7 @@ route_delete() {
 }
 
 # ══════════════════════════════════════════════
-# 参数解析入口
+# Argument parsing entry point
 # ══════════════════════════════════════════════
 
 RECURSIVE=0
@@ -722,7 +722,7 @@ case "$1" in
                     if [ -z "$RESTORE_PATH" ]; then
                         RESTORE_PATH="$1"
                     else
-                        log_error "--restore 只支持单个文件路径"
+                        log_error "--restore supports a single file path only"
                         exit 1
                     fi
                     shift 1
@@ -730,7 +730,7 @@ case "$1" in
             esac
         done
         if [ -z "$RESTORE_PATH" ]; then
-            log_error "--restore 需要指定回收站内的文件路径"
+            log_error "--restore requires a file path inside the Recycle Bin"
             exit 1
         fi
         cmd_restore "$RESTORE_PATH" "$CONFLICT_MODE"
@@ -754,7 +754,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ $# -eq 0 ] && {
-    log_error "未指定目标路径"
+    log_error "No target path specified"
     exit 1
 }
 
@@ -762,6 +762,6 @@ for target in "$@"; do
     route_delete "$target"
 done
 
-[ "$RECYCLED_COUNT" -gt 0 ] && log_info "完成：${RECYCLED_COUNT} 个文件/目录已移至回收站"
-[ "$ERROR_COUNT"    -gt 0 ] && { log_error "${ERROR_COUNT} 个操作失败"; exit 1; }
+[ "$RECYCLED_COUNT" -gt 0 ] && log_info "Done: ${RECYCLED_COUNT} files/directories moved to the Recycle Bin"
+[ "$ERROR_COUNT"    -gt 0 ] && { log_error "${ERROR_COUNT} operations failed"; exit 1; }
 exit 0

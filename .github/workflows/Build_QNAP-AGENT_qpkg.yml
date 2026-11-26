@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'PicoClaw 版本号（留空则自动获取最新版）'
+        description: 'PicoClaw version (leave empty to fetch the latest automatically)'
         required: false
         default: ''
       force_build:
-        description: '强制构建（即使版本已存在）'
+        description: 'Force build (even if the version already exists)'
         required: false
         type: boolean
         default: false
@@ -31,16 +31,16 @@ jobs:
         run: |
           if [ -n "${{ github.event.inputs.version }}" ]; then
             VERSION="${{ github.event.inputs.version }}"
-            echo "使用手动指定版本: $VERSION"
+            echo "Using manually specified version: $VERSION"
           else
-            echo "获取 PicoClaw 最新版本..."
+            echo "Fetching the latest PicoClaw version..."
             VERSION=$(curl -s "https://api.github.com/repos/sipeed/picoclaw/releases/latest" \
               | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/' | sed 's/^v//' || echo "")
             if [ -z "$VERSION" ]; then
-              echo "无法获取最新版本号"
+              echo "Unable to get the latest version number"
               exit 1
             fi
-            echo "自动获取到版本: $VERSION"
+            echo "Version detected automatically: $VERSION"
           fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
@@ -52,16 +52,16 @@ jobs:
 
           if git rev-parse "v$VERSION" >/dev/null 2>&1; then
             if [ "$FORCE" = "true" ]; then
-              echo "版本 v$VERSION 已存在，但强制构建已启用"
+              echo "Version v$VERSION already exists, but force build is enabled"
               echo "exists=false" >> $GITHUB_OUTPUT
               git tag -d "v$VERSION" 2>/dev/null || true
               git push origin ":refs/tags/v$VERSION" 2>/dev/null || true
             else
-              echo "版本 v$VERSION 已存在，跳过构建"
+              echo "Version v$VERSION already exists, skipping build"
               echo "exists=true" >> $GITHUB_OUTPUT
             fi
           else
-            echo "版本 v$VERSION 是新版本，开始构建"
+            echo "Version v$VERSION is new, starting build"
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
 
@@ -75,10 +75,10 @@ jobs:
             | python3 -c "import sys,json; data=json.load(sys.stdin); print(data.get('body',''))" 2>/dev/null || echo "")
 
           if [ -z "$RAW_BODY" ] || [ "$RAW_BODY" = "null" ]; then
-            RAW_BODY="更新至 v${VERSION}"
+            RAW_BODY="Updated to v${VERSION}"
           fi
 
-          # 过滤 GoReleaser 署名行
+          # Filter out the GoReleaser attribution line
           CLEAN_BODY=$(echo "$RAW_BODY" | grep -v -i "Released by \[GoReleaser\]" | grep -v -i "released by goreleaser")
 
           {
@@ -86,7 +86,7 @@ jobs:
             echo "$CLEAN_BODY"
             echo "EOF"
           } >> $GITHUB_OUTPUT
-          echo "更新日志已获取"
+          echo "Changelog fetched"
 
       - name: Download PicoClaw Binaries
         if: steps.check.outputs.exists == 'false'
@@ -94,8 +94,8 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           BASE_URL="https://github.com/sipeed/picoclaw/releases/download/v${VERSION}"
 
-          # 每个 QPKG 架构目录对应的下载文件
-          # arm-x41 和 arm-x31 共用 armv7，只下载一次
+          # Download file for each QPKG architecture directory
+          # arm-x41 and arm-x31 share armv7, so download it only once
           declare -A ARCH_TAR=(
             ["x86_64"]="picoclaw_Linux_x86_64.tar.gz"
             ["arm_64"]="picoclaw_Linux_arm64.tar.gz"
@@ -113,24 +113,24 @@ jobs:
 
             if [[ "$tarfile" == *"armv7"* ]]; then
               if [ "$ARMV7_EXTRACTED" = "false" ]; then
-                echo "下载 armv7（arm-x41 / arm-x31 共用）: $tarfile"
-                wget -q "${BASE_URL}/${tarfile}" -O /tmp/armv7.tar.gz || { echo "下载失败"; exit 1; }
+                echo "Downloading armv7 (shared by arm-x41 / arm-x31): $tarfile"
+                wget -q "${BASE_URL}/${tarfile}" -O /tmp/armv7.tar.gz || { echo "Download failed"; exit 1; }
                 ARMV7_EXTRACTED=true
               fi
               tar -xzf /tmp/armv7.tar.gz -C "$destdir"
             else
-              echo "下载 ${arch}: $tarfile"
-              wget -q "${BASE_URL}/${tarfile}" -O /tmp/${arch}.tar.gz || { echo "下载失败"; exit 1; }
+              echo "Downloading ${arch}: $tarfile"
+              wget -q "${BASE_URL}/${tarfile}" -O /tmp/${arch}.tar.gz || { echo "Download failed"; exit 1; }
               tar -xzf /tmp/${arch}.tar.gz -C "$destdir"
             fi
 
-            # 只保留 picoclaw 和 picoclaw-launcher，删除其余文件
+            # Keep only picoclaw and picoclaw-launcher, delete everything else
             find "$destdir" -maxdepth 1 -type f \
               ! -name "picoclaw" ! -name "picoclaw-launcher" -delete
             find "$destdir" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + 2>/dev/null || true
 
             if [ ! -f "$destdir/picoclaw" ]; then
-              echo "错误：${arch} 目录下未找到 picoclaw 二进制"
+              echo "Error: picoclaw binary not found under ${arch}"
               ls -la "$destdir/"
               exit 1
             fi
@@ -140,7 +140,7 @@ jobs:
             echo "✅ ${arch}: $(ls $destdir/)"
           done
 
-          echo "所有二进制准备完毕"
+          echo "All binaries are ready"
 
       - name: Install Dependencies
         if: steps.check.outputs.exists == 'false'
@@ -163,27 +163,27 @@ jobs:
           BUILD_DIR="/tmp/qnap-agent-build"
           mkdir -p "$BUILD_DIR"
 
-          # 复制仓库所有文件（排除 .git / .github）
+          # Copy all repo files (excluding .git / .github)
           rsync -a --exclude='.git' --exclude='.github' \
             "$GITHUB_WORKSPACE/" "$BUILD_DIR/"
 
-          # package_routines 中二进制路径为 ${QPKG_ROOT}/picoclaw
-          # qbuild 会把各架构目录下的文件打包进对应 QPKG
-          # 所以每个架构目录里放 picoclaw（和可选的 picoclaw-launcher）
+          # In package_routines the binary path is ${QPKG_ROOT}/picoclaw
+          # qbuild packs the files in each architecture directory into the matching QPKG
+          # so put picoclaw (and optionally picoclaw-launcher) in every architecture directory
           for arch in x86_64 arm_64 arm-x41 arm-x31; do
             arch_dir="$BUILD_DIR/${arch}"
             mkdir -p "$arch_dir"
 
             cp "/tmp/picoclaw-bins/${arch}/picoclaw" "$arch_dir/"
-            echo "✅ ${arch}/picoclaw 已放入"
+            echo "✅ ${arch}/picoclaw placed"
 
             if [ -f "/tmp/picoclaw-bins/${arch}/picoclaw-launcher" ]; then
               cp "/tmp/picoclaw-bins/${arch}/picoclaw-launcher" "$arch_dir/"
-              echo "   ${arch}/picoclaw-launcher 已放入"
+              echo "   ${arch}/picoclaw-launcher placed"
             fi
           done
 
-          echo "构建目录结构:"
+          echo "Build directory structure:"
           ls -la "$BUILD_DIR/"
 
       - name: Update Version in qpkg.cfg
@@ -192,10 +192,10 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           BUILD_DIR="/tmp/qnap-agent-build"
 
-          # qpkg.cfg 中版本字段为 QPKG_VER="x.x.x"
+          # The version field in qpkg.cfg is QPKG_VER="x.x.x"
           sed -i "s#^QPKG_VER=.*#QPKG_VER=\"${VERSION}\"#" "$BUILD_DIR/qpkg.cfg"
 
-          echo "qpkg.cfg 版本已更新:"
+          echo "qpkg.cfg version updated:"
           grep "^QPKG_VER=" "$BUILD_DIR/qpkg.cfg"
 
       - name: Build QPKG
@@ -205,12 +205,12 @@ jobs:
           qbuild
 
           if [ -z "$(ls -A build/*.qpkg 2>/dev/null)" ]; then
-            echo "QPKG 构建失败，build 目录内容:"
-            ls -la build/ 2>/dev/null || echo "(目录不存在)"
+            echo "QPKG build failed, contents of the build directory:"
+            ls -la build/ 2>/dev/null || echo "(directory does not exist)"
             exit 1
           fi
 
-          echo "QPKG 构建成功:"
+          echo "QPKG build succeeded:"
           ls -lh build/
 
       - name: Prepare Release Files
@@ -223,7 +223,7 @@ jobs:
           cd /tmp/qnap-agent-build/build
 
           for file in *.qpkg; do
-            # qbuild 生成的文件名示例: qnap-agent_x86_64.qpkg / qnap-agent_arm_64.qpkg 等
+            # Example file names generated by qbuild: qnap-agent_x86_64.qpkg / qnap-agent_arm_64.qpkg, etc.
             if   [[ "$file" == *"x86_64"* ]]; then
               NEW_NAME="qnap-agent_${VERSION}_x86_64.qpkg"
             elif [[ "$file" == *"arm_64"* ]] || [[ "$file" == *"aarch64"* ]] || [[ "$file" == *"arm64"* ]]; then
@@ -233,21 +233,21 @@ jobs:
             elif [[ "$file" == *"arm-x31"* ]]; then
               NEW_NAME="qnap-agent_${VERSION}_arm-x31.qpkg"
             else
-              echo "未知架构文件，跳过: $file"
+              echo "Unknown architecture file, skipping: $file"
               continue
             fi
 
             cp "$file" "$RELEASE_DIR/$NEW_NAME"
-            echo "已重命名: $NEW_NAME"
+            echo "Renamed: $NEW_NAME"
           done
 
-          # 生成 md5 校验文件
+          # Generate md5 checksum files
           cd "$RELEASE_DIR"
           for file in *.qpkg; do
             md5sum "$file" > "${file}.md5"
           done
 
-          echo "发布文件列表:"
+          echo "Release file list:"
           ls -lh "$RELEASE_DIR/"
 
       - name: Update Repository qpkg.cfg & Commit
@@ -255,7 +255,7 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
 
-          # 同步更新仓库中的 qpkg.cfg（供下次构建使用）
+          # Sync the qpkg.cfg in the repo (for the next build)
           sed -i "s#^QPKG_VER=.*#QPKG_VER=\"${VERSION}\"#" qpkg.cfg
 
           git config user.name "github-actions[bot]"
@@ -267,7 +267,7 @@ jobs:
             git commit -m "chore: bump picoclaw version to v${VERSION}"
             git push origin HEAD:main
           else
-            echo "qpkg.cfg 无变化，跳过提交"
+            echo "qpkg.cfg unchanged, skipping commit"
           fi
 
       - name: Create Tag
@@ -300,9 +300,9 @@ jobs:
                 repo: context.repo.repo,
                 release_id: release.data.id
               });
-              console.log(`已删除旧 Release: ${tagName}`);
+              console.log(`Deleted old Release: ${tagName}`);
             } catch (e) {
-              console.log(`Release ${tagName} 不存在或已删除`);
+              console.log(`Release ${tagName} does not exist or was already deleted`);
             }
 
       - name: Create GitHub Release
@@ -313,32 +313,32 @@ jobs:
           name: "v${{ steps.version.outputs.version }}"
           files: qpkg-release/*
           body: |
-            ## 更新内容
+            ## What's Changed
 
             ${{ steps.notes.outputs.notes }}
 
-            ## 安装方法
+            ## Installation
 
-            1. 下载对应架构的 `.qpkg` 文件
-            2. 登录 QNAP 管理界面 → App Center
-            3. 点击右上角齿轮图标 → **手动安装**
-            4. 选择下载的 `.qpkg` 文件进行安装
-            5. 安装完成后访问 `http://NAS-IP:18800` 完成配置
+            1. Download the `.qpkg` file for your architecture
+            2. Log in to the QNAP admin interface -> App Center
+            3. Click the gear icon at the top right -> **Install Manually**
+            4. Select the downloaded `.qpkg` file to install it
+            5. After installation, visit `http://NAS-IP:18800` to finish configuration
 
-            ## 支持架构
+            ## Supported Architectures
 
-            | 文件 | 适用设备 |
+            | File | Target devices |
             |------|--------|
-            | `*_x86_64.qpkg` | Intel/AMD 64位 |
-            | `*_arm_64.qpkg` | ARM 64位（aarch64） |
-            | `*_arm-x41.qpkg` | QNAP ARM Cortex-A9（arm-x41） |
-            | `*_arm-x31.qpkg` | QNAP ARM Cortex-A15（arm-x31） |
+            | `*_x86_64.qpkg` | Intel/AMD 64-bit |
+            | `*_arm_64.qpkg` | ARM 64-bit (aarch64) |
+            | `*_arm-x41.qpkg` | QNAP ARM Cortex-A9 (arm-x41) |
+            | `*_arm-x31.qpkg` | QNAP ARM Cortex-A15 (arm-x31) |
 
-            ## 构建信息
+            ## Build Info
 
-            - PicoClaw 上游版本: v${{ steps.version.outputs.version }}
+            - PicoClaw upstream version: v${{ steps.version.outputs.version }}
             - Commit: ${{ github.sha }}
-            - PicoClaw 上游仓库: https://github.com/sipeed/picoclaw
+            - PicoClaw upstream repository: https://github.com/sipeed/picoclaw
           draft: true
           prerelease: false
         env:
@@ -359,23 +359,23 @@ jobs:
           FORCE="${{ github.event.inputs.force_build }}"
 
           if [ "$FORCE" = "true" ]; then
-            echo "### 🔄 qnap-agent v${VERSION} 强制重新构建成功" >> $GITHUB_STEP_SUMMARY
+            echo "### 🔄 qnap-agent v${VERSION} force rebuild succeeded" >> $GITHUB_STEP_SUMMARY
           else
-            echo "### ✅ qnap-agent v${VERSION} 构建成功" >> $GITHUB_STEP_SUMMARY
+            echo "### ✅ qnap-agent v${VERSION} build succeeded" >> $GITHUB_STEP_SUMMARY
           fi
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**构建文件:**" >> $GITHUB_STEP_SUMMARY
+          echo "**Build files:**" >> $GITHUB_STEP_SUMMARY
           for file in $GITHUB_WORKSPACE/qpkg-release/*.qpkg; do
             size=$(du -h "$file" | cut -f1)
             echo "- \`$(basename $file)\` (${size})" >> $GITHUB_STEP_SUMMARY
           done
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Release（预发布）:** https://github.com/${{ github.repository }}/releases/tag/v${VERSION}" >> $GITHUB_STEP_SUMMARY
+          echo "**Release (pre-release):** https://github.com/${{ github.repository }}/releases/tag/v${VERSION}" >> $GITHUB_STEP_SUMMARY
 
       - name: Skip Summary
         if: steps.check.outputs.exists == 'true'
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          echo "### ⏭️ 版本 v${VERSION} 已存在，跳过构建" >> $GITHUB_STEP_SUMMARY
+          echo "### ⏭️ Version v${VERSION} already exists, build skipped" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "💡 如需重新构建，请勾选「强制构建」选项" >> $GITHUB_STEP_SUMMARY
+          echo "💡 To rebuild, tick the 'Force build' option" >> $GITHUB_STEP_SUMMARY

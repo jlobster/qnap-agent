@@ -1,51 +1,51 @@
-# File Station 参考手册 07 — 高级文件搜索、压缩与解压
+# File Station Reference 07 — Advanced File Search, Compression and Extraction
 
-> 接口基础 URL：`http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
+> Base API URL: `http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
 
 ---
 
-## 一、高级文件搜索（Advanced File Search）
+## 1. Advanced File Search
 
-### 1. 发起搜索（search）
+### 1. Start a search (search)
 
 ```bash
 GET ?func=search
   &sid=${sid}
-  &source_path=${搜索起始路径}     # 例：/share/homes
-  &search_type=${搜索类型}
-  &pattern=${关键词}               # 文件名关键词（支持 * 通配符）
+  &source_path=${search_start_path}     # Example: /share/homes
+  &search_type=${search_type}
+  &pattern=${keyword}               # Filename keyword (supports * wildcard)
   &start=0
   &limit=100
   &sort=filename
   &order=ASC
-  &recursive=${0/1}               # 1=递归子目录
-  &file_type=${文件类型过滤}
-  &size_from=${最小字节}
-  &size_to=${最大字节}
-  &date_from=${起始日期 YYYY-MM-DD}
-  &date_to=${结束日期 YYYY-MM-DD}
+  &recursive=${0/1}               # 1=recurse into subdirectories
+  &file_type=${file_type_filter}
+  &size_from=${min_bytes}
+  &size_to=${max_bytes}
+  &date_from=${start_date YYYY-MM-DD}
+  &date_to=${end_date YYYY-MM-DD}
 ```
 
-**搜索类型（search_type）**
+**Search type (search_type)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 按文件名搜索（默认） |
-| `1` | 全文检索（需安装全文搜索套件） |
-| `2` | 按标签搜索 |
+| `0` | Search by filename (default) |
+| `1` | Full-text search (requires the full-text search package to be installed) |
+| `2` | Search by tag |
 
-**文件类型过滤（file_type）**
+**File type filter (file_type)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 全部 |
-| `1` | 文档（doc/pdf/xls/ppt等） |
-| `2` | 图片（jpg/png/gif等） |
-| `3` | 视频（mp4/avi/mkv等） |
-| `4` | 音乐（mp3/flac/aac等） |
-| `5` | 压缩文件（zip/rar/7z等） |
+| `0` | All |
+| `1` | Documents (doc/pdf/xls/ppt, etc.) |
+| `2` | Images (jpg/png/gif, etc.) |
+| `3` | Videos (mp4/avi/mkv, etc.) |
+| `4` | Music (mp3/flac/aac, etc.) |
+| `5` | Archives (zip/rar/7z, etc.) |
 
-### 返回（异步）
+### Response (asynchronous)
 ```json
 {
   "status": 1,
@@ -53,7 +53,7 @@ GET ?func=search
 }
 ```
 
-### 查询搜索结果（get_search_status）
+### Get search results (get_search_status)
 ```bash
 GET ?func=get_search_status
   &sid=${sid}
@@ -62,7 +62,7 @@ GET ?func=get_search_status
   &limit=100
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
@@ -83,22 +83,22 @@ GET ?func=get_search_status
 }
 ```
 
-### 取消搜索（cancel_search）
+### Cancel a search (cancel_search)
 ```bash
 GET ?func=cancel_search
   &sid=${sid}
   &pid=${pid}
 ```
 
-### Python 搜索示例
+### Python search example
 ```python
 import requests, time
 
 def search_files(host, sid, root_path, pattern, file_type=0):
-    """搜索文件"""
+    """Search for files"""
     base_url = f"http://{host}:8080/cgi-bin/filemanager/utilRequest.cgi"
     
-    # 发起搜索
+    # Start the search
     resp = requests.get(base_url, params={
         'func': 'search',
         'sid': sid,
@@ -110,7 +110,7 @@ def search_files(host, sid, root_path, pattern, file_type=0):
     })
     pid = resp.json().get('pid')
     
-    # 等待完成
+    # Wait for completion
     for _ in range(30):
         time.sleep(1)
         resp = requests.get(base_url, params={
@@ -122,7 +122,7 @@ def search_files(host, sid, root_path, pattern, file_type=0):
     
     return []
 
-# 例：搜索所有 PDF 文件
+# Example: search all PDF files
 results = search_files('192.168.1.100', 'my_sid', '/share/homes', '*.pdf', file_type=1)
 for r in results:
     print(f"  {r['path']} ({r['filesize']} bytes)")
@@ -130,51 +130,51 @@ for r in results:
 
 ---
 
-## 二、压缩文件（Compress）
+## 2. Compress Files (Compress)
 
-### 1. 创建压缩任务（compress）
+### 1. Create a compression task (compress)
 
 ```bash
 GET ?func=compress
   &sid=${sid}
-  &source_total=${数量}
-  &source_path=${源路径}          # 路径无索引（单个）
-  &source_path1=${第二个路径}
-  &dest_path=${目标目录}
-  &dest_name=${压缩包文件名}       # 含扩展名，例：archive.zip
-  &type=${压缩格式}
-  &level=${压缩级别}
-  &password=${压缩密码}           # 可选
-  &encrypt_type=${加密类型}
+  &source_total=${count}
+  &source_path=${source_path}          # Path without index (single)
+  &source_path1=${second_path}
+  &dest_path=${destination_directory}
+  &dest_name=${archive_filename}       # Including extension, e.g. archive.zip
+  &type=${compression_format}
+  &level=${compression_level}
+  &password=${archive_password}           # Optional
+  &encrypt_type=${encryption_type}
 ```
 
-**压缩格式（type）**
+**Compression format (type)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `zip` | ZIP 格式 |
-| `tar` | TAR 格式 |
-| `tgz` | TAR.GZ 格式 |
-| `7z` | 7-Zip 格式（支持加密） |
+| `zip` | ZIP format |
+| `tar` | TAR format |
+| `tgz` | TAR.GZ format |
+| `7z` | 7-Zip format (supports encryption) |
 
-**压缩级别（level）**
+**Compression level (level)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 仅打包，不压缩 |
-| `1` | 最快（压缩率低） |
-| `5` | 正常（默认） |
-| `9` | 最佳压缩（速度慢） |
+| `0` | Archive only, no compression |
+| `1` | Fastest (low compression ratio) |
+| `5` | Normal (default) |
+| `9` | Best compression (slow) |
 
-**加密类型（encrypt_type，仅7z有效）**
+**Encryption type (encrypt_type, valid for 7z only)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 不加密 |
+| `0` | No encryption |
 | `1` | AES-128 |
 | `2` | AES-256 |
 
-### 返回（异步）
+### Response (asynchronous)
 ```json
 {
   "status": 1,
@@ -182,14 +182,14 @@ GET ?func=compress
 }
 ```
 
-### 查询压缩进度（get_compress_status）
+### Check compression progress (get_compress_status)
 ```bash
 GET ?func=get_compress_status
   &sid=${sid}
   &pid=${pid}
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
@@ -203,7 +203,7 @@ GET ?func=get_compress_status
 }
 ```
 
-### 取消压缩（cancel_compress）
+### Cancel compression (cancel_compress)
 ```bash
 GET ?func=cancel_compress
   &sid=${sid}
@@ -212,18 +212,18 @@ GET ?func=cancel_compress
 
 ---
 
-## 三、解压文件（Extract）
+## 3. Extract Files (Extract)
 
-### 1. 列出压缩包内容（list_extract）
+### 1. List archive contents (list_extract)
 
 ```bash
 GET ?func=list_extract
   &sid=${sid}
-  &path=${压缩包完整路径}
-  &password=${解压密码}      # 若有密码保护
+  &path=${full_archive_path}
+  &password=${extract_password}      # If password-protected
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
@@ -237,27 +237,27 @@ GET ?func=list_extract
         "compressed_size": 180000,
         "compression_ratio": 0.88,
         "mt": 1700000000,
-        "path": "docs/document.pdf"   // 压缩包内相对路径
+        "path": "docs/document.pdf"   // Relative path inside the archive
       }
     ]
   }
 }
 ```
 
-### 2. 执行解压（extract）
+### 2. Run the extraction (extract)
 
 ```bash
 GET ?func=extract
   &sid=${sid}
-  &path=${压缩包完整路径}
-  &dest_path=${解压目标目录}
-  &password=${解压密码}
-  &overwrite=${0/1}               # 0=跳过；1=覆盖
-  &selected_path=${指定解压的文件} # 可选，只解压部分文件（相对路径）
-  &create_sub_folder=${0/1}       # 1=在目标目录下自动创建同名子文件夹
+  &path=${full_archive_path}
+  &dest_path=${extract_destination_directory}
+  &password=${extract_password}
+  &overwrite=${0/1}               # 0=skip; 1=overwrite
+  &selected_path=${files_to_extract} # Optional, extract only some files (relative paths)
+  &create_sub_folder=${0/1}       # 1=automatically create a same-name subfolder in the destination directory
 ```
 
-### 返回（异步）
+### Response (asynchronous)
 ```json
 {
   "status": 1,
@@ -265,14 +265,14 @@ GET ?func=extract
 }
 ```
 
-### 查询解压进度（get_extract_status）
+### Check extraction progress (get_extract_status)
 ```bash
 GET ?func=get_extract_status
   &sid=${sid}
   &pid=${pid}
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
@@ -287,7 +287,7 @@ GET ?func=get_extract_status
 }
 ```
 
-### 取消解压（cancel_extract）
+### Cancel extraction (cancel_extract)
 ```bash
 GET ?func=cancel_extract
   &sid=${sid}
@@ -296,19 +296,19 @@ GET ?func=cancel_extract
 
 ---
 
-## 四、图片旋转（rotate_image）
+## 4. Rotate an Image (rotate_image)
 
-### 请求
+### Request
 ```bash
 GET ?func=rotate_image
   &sid=${sid}
-  &path=${图片完整路径}
-  &angle=${旋转角度}      # 90 / 180 / 270
-  &overwrite=${0/1}      # 1=覆盖原图；0=另存
-  &dest_path=${另存目标} # overwrite=0 时必填
+  &path=${full_image_path}
+  &angle=${rotation_angle}      # 90 / 180 / 270
+  &overwrite=${0/1}      # 1=overwrite the original; 0=save as a new file
+  &dest_path=${save_as_destination} # Required when overwrite=0
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,

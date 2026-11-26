@@ -1,187 +1,187 @@
 ---
 name: qnap-firmware
-description: QNAP QTS 固件版本管理、升级注意事项、升级失败恢复、版本回退及已知问题汇总。
+description: QNAP QTS firmware version management, upgrade precautions, upgrade failure recovery, version rollback, and a summary of known issues.
 ---
 
-# QNAP 固件管理
+# QNAP Firmware Management
 
-> 适用范围：QTS 5.x 固件管理
-> 适用场景：固件升级、升级失败恢复、版本确认、升级前评估
+> Scope: QTS 5.x firmware management
+> Use cases: firmware upgrade, upgrade failure recovery, version confirmation, pre-upgrade assessment
 
 ---
 
-## ⚠️ 固件升级警告
+## ⚠️ Firmware Upgrade Warning
 
 ```text
-升级前必须确认：
-1. 有完整外部备份（升级失败可能导致系统不可用）
-2. 查看社区反馈，确认目标版本无重大 bug（尤其是刚发布的版本）
-3. 不要升级到 RC（发布候选）版本（不稳定）
-4. 升级期间不要断电或重启
+Confirm before upgrading:
+1. A complete external backup exists (a failed upgrade can make the system unusable)
+2. Check community feedback and confirm the target version has no major bugs (especially a newly released version)
+3. Do not upgrade to an RC (release candidate) version (unstable)
+4. Do not power off or reboot during the upgrade
 
-已知问题版本：
-- QTS 5.2.2 Build 20241114 → 升级后无法登录（大量用户报告）
-  → 建议升级到后续修复版本，或降回 QTS 5.2.1
+Versions with known issues:
+- QTS 5.2.2 Build 20241114 → cannot log in after upgrade (reported by many users)
+  → Upgrade to a later fixed version, or roll back to QTS 5.2.1
 ```
 
 ---
 
-## 一、查看当前版本
+## 1. Check the Current Version
 
 ```sh
-# 查看系统版本
+# Check the system version
 cat /etc/os-release
 uname -a
 
-# 通过 getcfg 查看详细版本信息
+# Check detailed version info via getcfg
 /sbin/getcfg System Version -f /etc/config/uLinux.conf
 /sbin/getcfg System Build -f /etc/config/uLinux.conf
 /sbin/getcfg System Model -f /etc/config/uLinux.conf
 
-# 综合显示
-echo "型号: $(/sbin/getcfg System Model -f /etc/config/uLinux.conf 2>/dev/null)"
-echo "版本: $(/sbin/getcfg System Version -f /etc/config/uLinux.conf 2>/dev/null)"
+# Combined display
+echo "Model: $(/sbin/getcfg System Model -f /etc/config/uLinux.conf 2>/dev/null)"
+echo "Version: $(/sbin/getcfg System Version -f /etc/config/uLinux.conf 2>/dev/null)"
 echo "Build: $(/sbin/getcfg System Build -f /etc/config/uLinux.conf 2>/dev/null)"
 ```
 
 ---
 
-## 二、查看已安装 QPKG 列表
+## 2. List Installed QPKGs
 
 ```sh
-# 查看所有已安装 QPKG
+# List all installed QPKGs
 /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^\[' | tr -d '[]'
 
-# 查看某个应用版本
-# 查询应用状态: /sbin/getcfg <AppName> Enable -f /etc/config/qpkg.conf
+# Check the version of an app
+# Query app status: /sbin/getcfg <AppName> Enable -f /etc/config/qpkg.conf
 
-# 查看应用启用状态
-# 列出所有QPKG: /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^[' | tr -d '[]'
+# Check whether an app is enabled
+# List all QPKGs: /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^[' | tr -d '[]'
 ```
 
 ---
 
-## 三、固件升级方式
+## 3. Firmware Upgrade Methods
 
-### 3.1 通过 QTS Web 界面升级（推荐）
-
-```text
-控制台 → 系统 → 固件升级
-→ 实时更新 → 检查更新
-→ 确认版本号后，点击升级
-```
-
-### 3.2 通过 Qfinder 工具升级
-
-适用场景：QTS 界面无法访问时（如固件损坏）
+### 3.1 Upgrade via the QTS Web Interface (Recommended)
 
 ```text
-Qfinder Pro → 搜索到 NAS → 右键 → 固件更新
-→ 选择本地 .img 固件文件
+Control Panel → System → Firmware Update
+→ Live Update → Check for Update
+→ After confirming the version number, click Update
 ```
 
-固件文件下载：https://www.qnap.com/zh-tw/download
+### 3.2 Upgrade via Qfinder
 
-### 3.3 通过 SSH 检查升级状态
+Use case: when the QTS interface is not accessible (e.g. corrupted firmware)
+
+```text
+Qfinder Pro → find the NAS → right-click → Firmware Update
+→ Select the local .img firmware file
+```
+
+Firmware download: https://www.qnap.com/zh-tw/download
+
+### 3.3 Check Upgrade Status via SSH
 
 ```sh
-# 查看固件升级日志
+# View the firmware upgrade log
 cat /var/log/qnap-agent-init.log 2>/dev/null | head -50
 ls /tmp/qfwup* 2>/dev/null
 ```
 
 ---
 
-## 四、QTS 5.2.2 登录失败问题（已知 Bug）
+## 4. QTS 5.2.2 Login Failure (Known Bug)
 
-**症状：** 升级到 QTS 5.2.2 Build 20241114 后，3秒重置 NAS 后出现错误：
+**Symptom:** After upgrading to QTS 5.2.2 Build 20241114 and doing a 3-second reset of the NAS, this error appears:
 "Your login credentials are incorrect or account is no longer valid."
 
-**原因：** 固件更新引入安全变更导致账户认证机制异常。
+**Cause:** Security changes introduced by the firmware update broke the account authentication mechanism.
 
-**解决方法：**
+**Solutions:**
 
-方法 1：通过 Qfinder 重置网络和安全设置
+Method 1: Reset network and security settings via Qfinder
 ```text
-Qfinder Pro → 找到 NAS → 右键 → 重置为默认网络设置
+Qfinder Pro → find the NAS → right-click → Reset to default network settings
 ```
 
-方法 2：回退到 QTS 5.2.1
+Method 2: Roll back to QTS 5.2.1
 ```text
-1. 下载 QTS 5.2.1 固件（从 QNAP 官网）
-2. 通过 Qfinder → 固件更新 → 选择 .img 文件强制降级
-注意：降级可能存在数据兼容性风险，建议先备份
+1. Download the QTS 5.2.1 firmware (from the QNAP website)
+2. Via Qfinder → Firmware Update → select the .img file to force a downgrade
+Note: downgrading may carry data compatibility risks; back up first
 ```
 
-方法 3：硬重置（最后手段，会清除配置）
+Method 3: Hard reset (last resort; clears the configuration)
 ```text
-NAS 背面的 Reset 按钮按住 10 秒（完全重置）
-注意：这会清除所有配置，但通常不会删除共享文件夹数据
+Hold the Reset button on the back of the NAS for 10 seconds (full reset)
+Note: this clears all configuration, but usually does not delete shared folder data
 ```
 
 ---
 
-## 五、QPKG 应用更新管理
+## 5. QPKG App Update Management
 
 ```sh
-# 查看待更新的应用
-# 列出所有QPKG: /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^[' | tr -d '[]'
+# View apps pending updates
+# List all QPKGs: /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^[' | tr -d '[]'
 
-# 通过 GUI 更新（推荐）
-# 控制台 → 应用中心 → 已安装 → 检查更新
+# Update via the GUI (recommended)
+# Control Panel → App Center → Installed → Check for Updates
 ```
 
-**更新原则：**
-- 安全补丁更新优先（如 Malware Remover、SSL）
-- 重要应用更新（HBS3、Container Station）在低使用期更新
-- 不要同时更新多个关键应用
+**Update principles:**
+- Prioritize security patch updates (e.g. Malware Remover, SSL)
+- Update important apps (HBS3, Container Station) during low-usage periods
+- Do not update multiple critical apps at the same time
 
 ---
 
-## 六、固件升级前检查清单
+## 6. Pre-Upgrade Firmware Checklist
 
 ```sh
-# 1. 确认当前版本
+# 1. Confirm the current version
 /sbin/getcfg System Version -f /etc/config/uLinux.conf
 /sbin/getcfg System Build -f /etc/config/uLinux.conf
 
-# 2. 检查 RAID 状态（确保阵列健康）
+# 2. Check RAID status (make sure the array is healthy)
 cat /proc/mdstat | head -20
 
-# 3. 检查磁盘空间（升级需要足够临时空间）
+# 3. Check disk space (the upgrade needs enough temporary space)
 df -h
 
-# 4. 查看系统日志是否有错误
+# 4. Check the system log for errors
 tail -50 /var/log/messages | grep -iE 'error|fail|critical'
 
-# 5. 检查 Docker 容器状态
+# 5. Check Docker container status
 docker ps -a --format "table {{.Names}}\t{{.Status}}" 2>/dev/null
 
-# 6. 确认备份已完成（通过 HBS3 查看最后成功时间）
+# 6. Confirm the backup is complete (check the last success time in HBS3)
 ```
 
-升级前**务必**：
-- [ ] 有外部完整备份
-- [ ] 查看目标版本的社区反馈（等待至少 2 周）
-- [ ] RAID 状态正常（非降级）
-- [ ] 磁盘空间充足
+Before upgrading you **must**:
+- [ ] Have a complete external backup
+- [ ] Check community feedback for the target version (wait at least 2 weeks)
+- [ ] RAID status is normal (not degraded)
+- [ ] Disk space is sufficient
 
 ---
 
-## 七、固件版本历史要点
+## 7. Firmware Version History Highlights
 
-| 版本 | 重要变化 | 备注 |
+| Version | Key changes | Notes |
 |---|---|---|
-| QTS 5.2.0 | 引入安全中心（Security Center） | 正式版已修复 CVE-2024-6387 |
-| QTS 5.2.1 | 稳定版，安全修复 | 推荐基准版本 |
-| QTS 5.2.2 Build 20241114 | **已知 bug：部分型号升级后无法登录** | QNAP 已悄悄撤回部分型号的该版本 |
-| QuTS hero h5.2.x | ZFS 版本，存储管理更强 | 硬件要求更高，不适合低配 NAS |
+| QTS 5.2.0 | Introduced Security Center | Final release fixed CVE-2024-6387 |
+| QTS 5.2.1 | Stable release, security fixes | Recommended baseline version |
+| QTS 5.2.2 Build 20241114 | **Known bug: cannot log in after upgrade on some models** | QNAP has quietly withdrawn this version for some models |
+| QuTS hero h5.2.x | ZFS edition, stronger storage management | Higher hardware requirements; not suitable for low-spec NAS |
 
 ---
 
-## 八、安全要求
+## 8. Safety Requirements
 
-- 查看版本信息：只读，无需确认
-- 执行固件升级：必须确认，升级期间不可中断
-- 降级固件：高风险，必须确认，建议通过 GUI 操作
-- 强制重置：最高风险，必须确认，会清除配置
+- Viewing version info: read-only, no confirmation needed
+- Performing a firmware upgrade: must confirm; must not be interrupted during the upgrade
+- Downgrading firmware: high risk, must confirm; GUI operation recommended
+- Forced reset: highest risk, must confirm; clears the configuration

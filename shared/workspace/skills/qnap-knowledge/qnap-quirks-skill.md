@@ -1,465 +1,465 @@
 ---
 name: qnap-quirks
-description: QTS 系统特有的陷阱与坑：RAM disk架构、文件持久化规则、crontab持久化、SSH密钥存储、CS3路径约定、QuTS hero差异。遇到"重启后失效"、"文件消失"、"写入无效"等问题时必读。
+description: QTS-specific traps and pitfalls (RAM disk architecture, file persistence rules, crontab persistence, SSH key storage, CS3 path conventions, QuTS hero differences). Required reading when you hit problems like "lost after reboot", "file disappeared", or "write has no effect".
 ---
 
-# QTS 系统特有陷阱与坑
+# QTS-Specific Traps and Pitfalls
 
-> 这些是最容易踩坑的地方，也是最难靠直觉发现的问题。
+> These are the places where it is easiest to go wrong, and the problems hardest to find by intuition.
 
 ---
 
-## 一、【最重要】QTS 根目录是 RAM Disk，重启后清空
+## 1. [Most Important] The QTS Root Directory Is a RAM Disk and Is Wiped on Reboot
 
-### 1.1 QTS 的存储层次（必须理解）
+### 1.1 QTS Storage Hierarchy (Must Understand)
 
 ```text
-/             ← RAM disk（16-400MB）→ 重启后全部清空！
-/tmp/         ← tmpfs（内存）→ 重启后清空
-/dev/shm      ← tmpfs（内存）→ 重启后清空
-/root/        ← 在 RAM disk 上 → 重启后清空！
-/var/         ← 大部分在 RAM disk 上 → 重启后清空！
-/var/log/     ← 部分持久、部分不持久（型号差异）
-/etc/         ← 大部分在 RAM disk，部分通过 /etc/config 持久化
+/             ← RAM disk (16-400MB) → everything is wiped on reboot!
+/tmp/         ← tmpfs (memory) → wiped on reboot
+/dev/shm      ← tmpfs (memory) → wiped on reboot
+/root/        ← on the RAM disk → wiped on reboot!
+/var/         ← mostly on the RAM disk → wiped on reboot!
+/var/log/     ← partly persistent, partly not (varies by model)
+/etc/         ← mostly on the RAM disk, partly persisted via /etc/config
 
-# ↓ 以下是持久化存储 ↓
-/etc/config/  ← 持久化（存在 /mnt/HDA_ROOT 或 flash 分区上）
-/mnt/HDA_ROOT/← 系统持久分区（含 /etc/config 内容）
-/mnt/ext/     ← 扩展系统分区（约 350-500MB）
-/share/       ← 用户数据（HDD/SSD 上）→ 完全持久
+# ↓ Below is persistent storage ↓
+/etc/config/  ← persistent (lives on /mnt/HDA_ROOT or the flash partition)
+/mnt/HDA_ROOT/← persistent system partition (contains the /etc/config contents)
+/mnt/ext/     ← extended system partition (about 350-500MB)
+/share/       ← user data (on HDD/SSD) → fully persistent
 ```
 
-**后果**：写入 `/root/.bashrc`、`/var/run/`（PID文件）、`/etc/hosts`（非软链接版）等位置的内容，重启后消失。
+**Consequence**: anything written to locations such as `/root/.bashrc`, `/var/run/` (PID files), and `/etc/hosts` (non-symlink version) disappears after a reboot.
 
-**验证方式**：
+**How to verify**:
 ```sh
 df -h | head -20
-# 看 "/" 挂载点，如果是 none/ramdisk/tmpfs，就是内存盘
-# 正常输出示例：
+# Look at the "/" mount point; if it is none/ramdisk/tmpfs, it is a memory disk
+# Example of normal output:
 # Filesystem   Size  Used Avail Use% Mounted on
 # none         400M  127M  273M  32% /            ← RAM disk
 # tmpfs         64M    1M   63M   2% /tmp
-# /dev/md9     494M  128M  366M  26% /mnt/HDA_ROOT ← 持久系统区
+# /dev/md9     494M  128M  366M  26% /mnt/HDA_ROOT ← persistent system area
 ```
 
-### 1.2 常见"重启后失效"问题汇总
+### 1.2 Summary of Common "Lost After Reboot" Problems
 
-| 操作 | 重启后是否保留 | 正确做法 |
+| Operation | Kept after reboot? | Correct approach |
 |---|---|---|
-| 写入 `/root/.bashrc` | ❌ 不保留 | 写入 `/etc/config/profile` 或启动脚本 |
-| 写入 `/etc/hosts` | ❌ 不保留（部分型号） | 通过 QTS GUI 修改，或写 autorun |
-| 写入 `/var/run/*.pid` | ❌ 不保留 | 正常，PID文件本来就是临时的 |
-| 创建 `/opt/` 下的软链接 | ❌ 不保留 | QPKG 启动脚本中重新创建 |
-| `crontab -e` 编辑 | ❌ 不保留（部分情况） | 见下方 crontab 章节 |
-| `/etc/config/` 下的文件 | ✅ 保留 | 配置放这里 |
-| `/share/` 下的文件 | ✅ 保留 | 数据放这里 |
-| `${QPKG_ROOT}/` 下的文件 | ✅ 保留（在 /share/ 上） | 插件数据放这里 |
+| Writing to `/root/.bashrc` | ❌ Not kept | Write to `/etc/config/profile` or a startup script |
+| Writing to `/etc/hosts` | ❌ Not kept (some models) | Change it through the QTS GUI, or write an autorun |
+| Writing to `/var/run/*.pid` | ❌ Not kept | Normal; PID files are temporary by nature |
+| Creating symlinks under `/opt/` | ❌ Not kept | Recreate them in the QPKG startup script |
+| Editing with `crontab -e` | ❌ Not kept (in some cases) | See the crontab section below |
+| Files under `/etc/config/` | ✅ Kept | Put configuration here |
+| Files under `/share/` | ✅ Kept | Put data here |
+| Files under `${QPKG_ROOT}/` | ✅ Kept (on /share/) | Put plugin data here |
 
-### 1.3 /mnt/ext/ 分区满了（另一个常见错误）
+### 1.3 /mnt/ext/ Partition Full (Another Common Error)
 
 ```sh
-# /mnt/ext 是扩展系统分区（约 350-500MB），装 QPKG 二进制和库
+# /mnt/ext is the extended system partition (about 350-500MB), holding QPKG binaries and libraries
 df -h | grep ext
-# 示例：
-# /dev/md13  417M  402M  15M  97% /mnt/ext   ← 快满了！
+# Example:
+# /dev/md13  417M  402M  15M  97% /mnt/ext   ← almost full!
 
-# 查找 /mnt/ext 中的大文件
+# Find large files in /mnt/ext
 du -sh /mnt/ext/*/ 2>/dev/null | sort -rh | head -20
 ```
 
-`/mnt/ext` 满的常见原因：安装了太多 QPKG 应用（尤其是大型 QPKG 如 Python 库）。
-解法：卸载不需要的 QPKG，或通过 QTS GUI 迁移 QPKG 安装位置到 `/share/` 分区。
+Common cause of a full `/mnt/ext`: too many QPKG apps installed (especially large QPKGs such as Python libraries).
+Fix: uninstall QPKGs you do not need, or move the QPKG install location to the `/share/` partition through the QTS GUI.
 
 ---
 
-## 二、RAM Disk 满了（ramdisk full）
+## 2. RAM Disk Full (ramdisk full)
 
-### 2.1 症状识别
+### 2.1 Recognizing the Symptoms
 
 ```sh
 df -h | grep ' /$'
-# 如果看到 100% 占用，就是 ramdisk 满了
+# If you see 100% usage, the ramdisk is full
 
-# QTS 界面登录后报错：
+# Error shown after logging in to the QTS interface:
 # "The device has insufficient system storage: RAMDisk (/ or /tmp)"
 ```
 
-### 2.2 排查步骤
+### 2.2 Troubleshooting Steps
 
 ```sh
-# Step 1：确认是哪个目录占满了
+# Step 1: Confirm which directory is full
 df -h | head -15
 
-# Step 2：找大目录
+# Step 2: Find large directories
 du -sh /*/ 2>/dev/null | sort -rh | head -20
 du -sh /var/*/ 2>/dev/null | sort -rh | head -20
 
-# Step 3：找写入 ramdisk 的进程
+# Step 3: Find processes writing to the ramdisk
 lsof / 2>/dev/null | grep -v '/share' | awk '{print $1}' | sort | uniq -c | sort -rn | head -10
 
-# Step 4：查看系统日志寻找线索
+# Step 4: Check the system log for clues
 grep -i 'ramdisk\|no space\|cannot write\|write error' /var/log/messages | tail -20
 ```
 
-### 2.3 常见原因
+### 2.3 Common Causes
 
-| 原因 | 特征 | 处理方式 |
+| Cause | Signs | How to handle |
 |---|---|---|
-| 媒体缩略图生成（Photo Station / Multimedia Console） | CPU同时高，缩略图进程多 | 完成后自动恢复；或暂时禁用缩略图 |
-| 某个 QPKG 写入临时文件到 / | 特定应用启动后才出现 | 逐一禁用 QPKG 定位，或检查 QPKG 路径配置 |
-| Docker 容器日志未限制大小 | 容器运行时间越长越满 | 限制容器日志大小（见 docker-skill） |
-| Samba 锁文件堆积 | `/var/samba/` 下大量文件 | 重启 smbd，`/etc/init.d/smbd restart` |
-| QNAP CloudLink 缓存泄露 | CloudLink 运行时 | 更新 CloudLink 或禁用再重启 |
+| Media thumbnail generation (Photo Station / Multimedia Console) | High CPU at the same time, many thumbnail processes | Recovers automatically when done; or temporarily disable thumbnails |
+| A QPKG writing temporary files to / | Appears only after a specific app starts | Disable QPKGs one by one to locate it, or check the QPKG path configuration |
+| Docker container logs with no size limit | Fills up more the longer the container runs | Limit the container log size (see docker-skill) |
+| Samba lock files piling up | Lots of files under `/var/samba/` | Restart smbd, `/etc/init.d/smbd restart` |
+| QNAP CloudLink cache leak | While CloudLink is running | Update CloudLink, or disable it and restart |
 
-### 2.4 临时缓解方法（不重启）
+### 2.4 Temporary Mitigation (Without Rebooting)
 
 ```sh
-# 清理 Samba 临时文件
+# Clean up Samba temporary files
 rm -f /var/samba/private/*.tdb /var/samba/private/*.ldb 2>/dev/null
 
-# 清理僵尸 PID 文件
+# Clean up stale PID files
 find /var/run -name "*.pid" -mtime +1 2>/dev/null | head -10
-# 谨慎：确认进程不在运行后再删除
+# Careful: confirm the process is not running before deleting
 
-# 查找可以安全删除的缓存
+# Find caches that are safe to delete
 find /tmp -name "*.cache" -mtime +1 2>/dev/null | head -10
 ```
 
-**根本解法**：重启 NAS，再找出是哪个 QPKG 造成泄漏，禁用或更新它。
+**Root fix**: reboot the NAS, then find out which QPKG is causing the leak and disable or update it.
 
 ---
 
-## 三、crontab 持久化正确方式
+## 3. The Correct Way to Persist crontab
 
-### 3.1 QTS crontab 的坑
+### 3.1 The QTS crontab Trap
 
-`crontab -e` 命令在某些 QTS 版本中编辑的是内存中的 crontab，**重启后失效**。
+On some QTS versions, the `crontab -e` command edits an in-memory crontab, which is **lost after a reboot**.
 
-### 3.2 正确的持久化方法
+### 3.2 The Correct Persistence Method
 
 ```sh
-# /etc/config/crontab 是持久化的 crontab 文件
-# 直接编辑此文件
+# /etc/config/crontab is the persistent crontab file
+# Edit this file directly
 
-# 查看当前 crontab
+# View the current crontab
 cat /etc/config/crontab
 
-# 添加一条定时任务（例如每天凌晨2点执行脚本）
+# Add a scheduled task (e.g. run a script at 2 AM every day)
 echo "0 2 * * * /share/scripts/my_task.sh > /tmp/my_task.log 2>&1" >> /etc/config/crontab
 
-# 激活（必须执行，否则 cron 不会读取新配置）
+# Activate (required, otherwise cron will not read the new configuration)
 crontab /etc/config/crontab
 /etc/init.d/crond.sh restart
 
-# 验证是否生效
+# Verify it took effect
 crontab -l | grep my_task
 ```
 
-**重要**：
-- 脚本路径必须在 `/share/` 下（RAM disk 外），否则重启后脚本消失
-- 日志路径推荐也放 `/share/` 或 `${QPKG_ROOT}/log/` 下
-- 每次修改 `/etc/config/crontab` 后必须执行 `crontab /etc/config/crontab` 激活
+**Important**:
+- The script path must be under `/share/` (outside the RAM disk), otherwise the script disappears after a reboot
+- Log paths should also be under `/share/` or `${QPKG_ROOT}/log/`
+- After every change to `/etc/config/crontab` you must run `crontab /etc/config/crontab` to activate it
 
 ---
 
-## 四、autorun.sh 启动脚本（持久化自定义启动任务）
+## 4. autorun.sh Startup Script (Persistent Custom Startup Tasks)
 
-QTS 支持在每次系统启动后执行自定义脚本，路径因型号而异。
+QTS supports running a custom script after every system boot; the path varies by model.
 
-### 4.1 配置方法（较新型号，QTS 4.x+）
+### 4.1 Configuration Method (Newer Models, QTS 4.x+)
 
 ```sh
-# Step 1：挂载 flash/配置分区
+# Step 1: Mount the flash/config partition
 BOOT_PD=$(/sbin/hal_app --get_boot_pd port_id=0 2>/dev/null)
 if [ -n "${BOOT_PD}" ]; then
     mount "${BOOT_PD}6" /tmp/config 2>/dev/null || true
 fi
 
-# Step 2：创建或编辑 autorun.sh
+# Step 2: Create or edit autorun.sh
 cat >> /tmp/config/autorun.sh << 'AUTORUN_EOF'
 #!/bin/sh
-# 在这里添加启动时要执行的命令
-# 例如：加载 tun 模块
+# Add the commands to run at startup here
+# For example: load the tun module
 modprobe tun 2>/dev/null
-# 例如：创建软链接
+# For example: create a symlink
 ln -sf /share/scripts/mytool /usr/local/bin/mytool
 AUTORUN_EOF
 
 chmod +x /tmp/config/autorun.sh
 
-# Step 3：卸载分区
+# Step 3: Unmount the partition
 umount /tmp/config 2>/dev/null || true
 
-echo "autorun.sh 已配置，下次重启生效"
+echo "autorun.sh is configured and takes effect at the next reboot"
 ```
 
-**注意**：不同型号的 flash 分区号可能不同（上面用 `port_id=0`）。建议先查文档确认型号。
+**Note**: The flash partition number may differ between models (the above uses `port_id=0`). Check the documentation to confirm the model first.
 
-### 4.2 不通过 autorun.sh 的替代方案
+### 4.2 Alternative Without autorun.sh
 
-QPKG 插件的启动脚本（`${QPKG_ROOT}/<AppName>.sh start`）在 QTS 启动时会自动运行。  
-如果需要持久化启动任务，**最稳妥的方式是把任务写入 QPKG 的 start 逻辑中**，无需修改 autorun.sh。
+The QPKG plugin startup script (`${QPKG_ROOT}/<AppName>.sh start`) runs automatically when QTS starts.  
+If you need a persistent startup task, **the safest approach is to put the task into the QPKG's start logic**, with no need to modify autorun.sh.
 
 ---
 
-## 五、SSH 密钥持久化
+## 5. SSH Key Persistence
 
 ```sh
-# QTS 中 ~/.ssh 实际上是软链接到 /etc/config/ssh/
+# In QTS, ~/.ssh is actually a symlink to /etc/config/ssh/
 ls -la ~/.ssh
-# 输出：lrwxrwxrwx 1 admin administrators 15 ... .ssh -> /etc/config/ssh/
+# Output: lrwxrwxrwx 1 admin administrators 15 ... .ssh -> /etc/config/ssh/
 
-# 所以 authorized_keys 文件路径是：
+# So the path of the authorized_keys file is:
 cat /etc/config/ssh/authorized_keys
 
-# 添加公钥（持久化，重启后保留）
+# Add a public key (persistent, kept after reboot)
 echo "ssh-rsa AAAA... user@host" >> /etc/config/ssh/authorized_keys
 chmod 600 /etc/config/ssh/authorized_keys
 ```
 
 ---
 
-## 六、Container Station 3 路径约定（GitHub项目验证）
+## 6. Container Station 3 Path Conventions (Verified by GitHub Projects)
 
-### 6.1 CS3 Compose 文件存储路径
+### 6.1 CS3 Compose File Storage Path
 
 ```sh
-# CS3 存放所有用户 Compose 项目的路径：
+# The path where CS3 stores all user Compose projects:
 /share/Container/container-station-data/application/
 
-# 每个项目（Application）的目录结构：
-/share/Container/container-station-data/application/<项目名>/
-├── docker-compose.yml   # Compose 配置文件
-└── qnap.json           # QNAP 元数据（不要手动修改）
+# Directory structure of each project (Application):
+/share/Container/container-station-data/application/<project-name>/
+├── docker-compose.yml   # Compose configuration file
+└── qnap.json           # QNAP metadata (do not modify by hand)
 
-# 查看所有 CS3 Compose 项目
+# List all CS3 Compose projects
 ls /share/Container/container-station-data/application/ 2>/dev/null
 
-# 查看某个项目的 compose 配置
-cat /share/Container/container-station-data/application/<项目名>/docker-compose.yml
+# View a project's compose configuration
+cat /share/Container/container-station-data/application/<project-name>/docker-compose.yml
 ```
 
-### 6.2 重要：CS3 外部编辑 Compose 文件的坑
+### 6.2 Important: The Trap of Editing Compose Files Outside CS3
 
-**现象**：在 CS3 GUI 外编辑 `docker-compose.yml` 后，CS3 界面显示该项目为 "Invalid"，此后只能通过外部编辑，不能再通过 CS3 GUI 编辑。
+**Phenomenon**: After editing `docker-compose.yml` outside the CS3 GUI, the CS3 interface shows the project as "Invalid", and from then on it can only be edited externally, not through the CS3 GUI.
 
-**结论**：
-- 要么全程用 CS3 GUI 管理
-- 要么全程用 SSH + `docker compose` 命令管理
-- 两者不要混用（会导致 GUI 显示 "Invalid"，但服务仍然正常运行）
+**Conclusion**:
+- Either manage everything through the CS3 GUI
+- Or manage everything through SSH + `docker compose` commands
+- Do not mix the two (it makes the GUI show "Invalid", although the service keeps running normally)
 
-### 6.3 CS3 内置的两个 Docker 实例
+### 6.3 The Two Built-In Docker Instances in CS3
 
 ```sh
-# CS3 有两个 Docker 层：
-# 1. system-docker（内部系统层，QNAP 自用）
+# CS3 has two Docker layers:
+# 1. system-docker (internal system layer, used by QNAP itself)
 QPKG_ROOT=$(/sbin/getcfg container-station Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 ls "${QPKG_ROOT}/bin/" | grep docker
-# 输出：system-docker, system-docker-compose, docker（符号链接）
+# Output: system-docker, system-docker-compose, docker (symlink)
 
-# 2. docker（对用户开放）
-# 通过 /var/run/docker.sock 访问，这是 CS3 包装后提供给用户的 Docker
+# 2. docker (exposed to users)
+# Accessed through /var/run/docker.sock; this is the Docker that CS3 wraps and provides to users
 
-# 不要混用 system-docker 和 docker 管理同一个容器！
+# Do not mix system-docker and docker to manage the same container!
 ```
 
-### 6.4 Docker 命令在 SSH 中找不到（CS3 升级后）
+### 6.4 Docker Command Not Found in SSH (After a CS3 Upgrade)
 
 ```sh
-# CS3 安装路径中有 docker 二进制，但 PATH 可能未包含
+# The CS3 install path contains the docker binary, but PATH may not include it
 QPKG_ROOT=$(/sbin/getcfg container-station Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 
-# 检查 docker 在哪里
+# Check where docker is
 ls "${QPKG_ROOT}/bin/docker" 2>/dev/null
 ls "${QPKG_ROOT}/usr/local/lib/docker/cli-plugins/" 2>/dev/null
 
-# 临时添加到 PATH（当前 SSH 会话有效）
+# Temporarily add to PATH (valid for the current SSH session)
 export PATH="${QPKG_ROOT}/bin:${QPKG_ROOT}/usr/local/lib/docker/cli-plugins:${PATH}"
 
-# 验证
+# Verify
 docker version
 docker compose version
 
-# 持久化（写入 /etc/config/profile 或 QPKG 启动时 export）
+# Persist (write to /etc/config/profile or export at QPKG startup)
 ```
 
 ---
 
-## 七、QuTS hero 与 QTS 的存储路径差异
+## 7. Storage Path Differences Between QuTS hero and QTS
 
-QuTS hero（ZFS 版本，用于高端型号）与普通 QTS 在存储路径上有重要差异。
+QuTS hero (the ZFS edition, used on high-end models) differs from regular QTS in important ways in its storage paths.
 
 ```sh
-# 检测当前系统类型
+# Detect the current system type
 cat /etc/os-release | grep NAME
 # QTS: NAME="QTS"
 # QuTS hero: NAME="QuTS hero"
 
-# 动态检测主存储池路径（推荐写法）
+# Dynamically detect the main storage pool path (recommended form)
 if [ -d "/share/ZFS530_DATA" ]; then
-    MAIN_VOL="/share/ZFS530_DATA"   # QuTS hero ZFS 存储池
+    MAIN_VOL="/share/ZFS530_DATA"   # QuTS hero ZFS storage pool
 elif [ -d "/share/CACHEDEV1_DATA" ]; then
-    MAIN_VOL="/share/CACHEDEV1_DATA"  # QTS ext4 存储池
+    MAIN_VOL="/share/CACHEDEV1_DATA"  # QTS ext4 storage pool
 else
-    # 通用查找方式
+    # Generic lookup
     MAIN_VOL=$(/sbin/getcfg SHARE_DEF defVolMP -f /etc/config/def_share.info 2>/dev/null)
     MAIN_VOL="${MAIN_VOL%/}/_DATA"
 fi
 
-echo "主存储池路径: ${MAIN_VOL}"
+echo "Main storage pool path: ${MAIN_VOL}"
 ls "${MAIN_VOL}/.qpkg/" 2>/dev/null | head -10
 ```
 
-QTS vs QuTS hero 核心差异：
+Core differences between QTS and QuTS hero:
 
-| 项目 | QTS | QuTS hero |
+| Item | QTS | QuTS hero |
 |---|---|---|
-| 文件系统 | ext4 | ZFS |
-| 主存储池路径 | `/share/CACHEDEV1_DATA/` | `/share/ZFS530_DATA/` |
-| 快照方式 | LVM 快照 | ZFS 原生快照（更高效） |
-| 存储去重 | 通过 HBS3 | ZFS 原生去重 |
-| 内存要求 | 较低 | 较高（ZFS 需要更多内存） |
-| QPKG 安装路径 | `CACHEDEV1_DATA/.qpkg/` | `ZFS530_DATA/.qpkg/` |
+| File system | ext4 | ZFS |
+| Main storage pool path | `/share/CACHEDEV1_DATA/` | `/share/ZFS530_DATA/` |
+| Snapshot method | LVM snapshot | ZFS native snapshot (more efficient) |
+| Storage deduplication | Via HBS3 | ZFS native deduplication |
+| Memory requirement | Lower | Higher (ZFS needs more memory) |
+| QPKG install path | `CACHEDEV1_DATA/.qpkg/` | `ZFS530_DATA/.qpkg/` |
 
-**交叉验证（GitHub qnap-docker 项目）**：
+**Cross-check (GitHub qnap-docker project)**:
 ```sh
-# 该项目动态检测所有可能的存储池路径：
+# That project dynamically detects all possible storage pool paths:
 # /share/CACHEDEV1_DATA/docker  ← QTS
 # /share/ZFS530_DATA/docker     ← QuTS hero
-# /share/USB/backup             ← USB 存储
+# /share/USB/backup             ← USB storage
 ```
 
 ---
 
-## 八、Docker 推荐目录结构
+## 8. Recommended Docker Directory Structure
 
-推荐结构：
+Recommended structure:
 
 ```text
-推荐目录结构：
-/share/docker/              ← 创建为独立共享文件夹（不是子目录）
-├── appdata/                ← 各容器配置和数据（按容器名分子目录）
+Recommended directory structure:
+/share/docker/              ← create as a standalone shared folder (not a subdirectory)
+├── appdata/                ← per-container configuration and data (subdirectories by container name)
 │   ├── plex/
 │   ├── jellyfin/
 │   ├── portainer/
 │   └── ...
-├── compose/                ← Compose 项目文件（可用 git 管理）
+├── compose/                ← Compose project files (can be managed with git)
 │   ├── media-stack/
 │   │   └── docker-compose.yml
 │   └── ...
-└── secrets/                ← 敏感信息（不要放进 git）
+└── secrets/                ← sensitive information (do not put in git)
     ├── db_password.txt
     └── api_key.txt
 
-/share/media/               ← 媒体文件（独立共享，便于权限管理）
-/share/backup/              ← 备份目录
+/share/media/               ← media files (separate share, easier permission management)
+/share/backup/              ← backup directory
 ```
 
-**为什么 `docker/` 要创建为独立共享文件夹而非子目录**：
-- 可独立设置权限（只有 Docker 用户才能访问）
-- 便于 HBS3 独立备份
-- 避免与用户数据共享文件夹混用导致权限混乱
+**Why `docker/` should be a standalone shared folder rather than a subdirectory**:
+- Permissions can be set independently (only the Docker user can access it)
+- Convenient for independent HBS3 backup
+- Avoids mixing with user data shared folders, which causes permission confusion
 
 ---
 
-## 九、端口冲突预防（生产实践建议）
+## 9. Preventing Port Conflicts (Production Practice Advice)
 
-来自 QNAP-HomeLAB 等 GitHub 项目的端口规划建议：
+Port planning advice from GitHub projects such as QNAP-HomeLAB:
 
 ```text
-QTS 默认占用的端口：
+Ports used by QTS by default:
 - 8080 → QTS Web UI (HTTP)
-- 443  → QTS Web UI (HTTPS)  ← 与 SSL 终止/反向代理冲突
-- 80   → QTS Web Server      ← 与反向代理冲突
+- 443  → QTS Web UI (HTTPS)  ← conflicts with SSL termination/reverse proxy
+- 80   → QTS Web Server      ← conflicts with reverse proxy
 - 22   → SSH
 
-如果要运行 Traefik/Nginx Proxy Manager 等反向代理，建议修改 QTS 端口：
-- 8080 → 改为 8480（控制台 → 系统 → 常规设置 → 系统端口）
-- 443  → 改为 8443
-- 80   → 改为 8180（控制台 → 应用程序 → Web 服务器）
-- 22   → 改为 22222（控制台 → 网络与文件服务 → Telnet/SSH → SSH 端口）
+If you want to run a reverse proxy such as Traefik/Nginx Proxy Manager, change the QTS ports:
+- 8080 → change to 8480 (Control Panel → System → General Settings → System Port)
+- 443  → change to 8443
+- 80   → change to 8180 (Control Panel → Applications → Web Server)
+- 22   → change to 22222 (Control Panel → Network & File Services → Telnet/SSH → SSH port)
 
-修改后 QTS 访问方式：
-https://NAS_IP:8443   ← HTTPS 管理界面
-http://NAS_IP:8480    ← HTTP 管理界面
+How to reach QTS after the change:
+https://NAS_IP:8443   ← HTTPS management interface
+http://NAS_IP:8480    ← HTTP management interface
 ```
 
 ---
 
-## 十、qpkg.conf 文件变空（罕见但毁灭性）
+## 10. qpkg.conf File Becomes Empty (Rare but Devastating)
 
-**症状**：SSH 中 `cat /etc/config/qpkg.conf` 输出为空，所有 QPKG 路径无法解析，`docker` 命令找不到。
+**Symptom**: `cat /etc/config/qpkg.conf` in SSH outputs nothing, no QPKG path can be resolved, and the `docker` command is not found.
 
-**原因**：
-- 极端情况下 `/etc/config/qpkg.conf` 可能变为 0 字节
-- 通常在 RAM disk 极度紧张时，写操作被截断导致
+**Causes**:
+- In extreme cases `/etc/config/qpkg.conf` can become 0 bytes
+- Usually caused by write operations being truncated when the RAM disk is extremely tight
 
-**诊断**：
+**Diagnosis**:
 ```sh
 ls -la /etc/config/qpkg.conf
-# 如果显示 size 为 0，则已损坏
-wc -l /etc/config/qpkg.conf   # 0 = 空文件
+# If the size shows 0, it is corrupted
+wc -l /etc/config/qpkg.conf   # 0 = empty file
 ```
 
-**处理**：
-- 重启 NAS（QTS 会在启动时重建 qpkg.conf）
-- 如果重启后仍为空，通过 QTS GUI → 应用中心重新安装/修复 QPKG
-- 这种情况极为罕见，通常由 RAM disk 满触发
+**Handling**:
+- Reboot the NAS (QTS rebuilds qpkg.conf at startup)
+- If it is still empty after the reboot, reinstall/repair the QPKGs through QTS GUI → App Center
+- This is extremely rare and is usually triggered by a full RAM disk
 
 ---
 
-## 十一、/etc/hosts 不持久（某些型号）
+## 11. /etc/hosts Is Not Persistent (Some Models)
 
 ```sh
-# 在某些 QNAP 型号上，/etc/hosts 在 RAM disk 上
-# 重启后 QNAP 会从模板重新生成，手动添加的条目消失
+# On some QNAP models, /etc/hosts is on the RAM disk
+# After a reboot QNAP regenerates it from a template, and manually added entries disappear
 
-# 持久化 hosts 的正确方式：
-# 通过 QTS GUI → 控制台 → 网络与虚拟交换机 → 主机名 → 编辑
-# 或通过 autorun.sh 在启动时追加
+# The correct way to persist hosts:
+# Via QTS GUI → Control Panel → Network & Virtual Switch → Hostname → Edit
+# Or append at startup through autorun.sh
 ```
 
 ---
 
-## 十二、QNAP 特有的 /opt 目录结构
+## 12. QNAP's Special /opt Directory Structure
 
 ```sh
-# /opt 目录是 QPKG 应用的软链接聚合点
-# 每个 QPKG 启动时通常会创建：
+# The /opt directory is the aggregation point for QPKG app symlinks
+# Each QPKG usually creates this at startup:
 ln -sf $QPKG_ROOT /opt/$QPKG_NAME
 
-# /opt 目录本身可能在 RAM disk 或 /mnt/ext 上
-# 重启后 /opt/ 中的软链接消失，由 QPKG 启动脚本重新创建
+# The /opt directory itself may be on the RAM disk or on /mnt/ext
+# After a reboot the symlinks in /opt/ disappear and are recreated by the QPKG startup scripts
 ls -la /opt/
 
-# 如果 Entware 已安装：
-ls /opt/bin/    # Entware 工具链
+# If Entware is installed:
+ls /opt/bin/    # Entware toolchain
 ```
 
 ---
 
-## 十三、调试和诊断速查
+## 13. Quick Reference for Debugging and Diagnosis
 
-遇到"重启后配置丢失"、"文件消失"、"命令找不到"时的快速诊断：
+Quick diagnosis when you hit "configuration lost after reboot", "file disappeared", or "command not found":
 
 ```sh
-# 1. 确认文件系统挂载情况
+# 1. Confirm the file system mounts
 df -h | head -20
 
-# 2. 确认操作的目标路径是否在持久存储上
-readlink -f /path/to/target   # 解析软链接真实路径
-# 如果解析结果不在 /share/ 或 /etc/config/ 下，重启后可能丢失
+# 2. Confirm whether the target path of the operation is on persistent storage
+readlink -f /path/to/target   # resolve the real path of the symlink
+# If the resolved result is not under /share/ or /etc/config/, it may be lost after a reboot
 
-# 3. 确认 qpkg.conf 完整性
+# 3. Confirm the integrity of qpkg.conf
 wc -l /etc/config/qpkg.conf
 
-# 4. 确认 /mnt/ext 空间
+# 4. Confirm the /mnt/ext space
 df -h | grep ext
 
-# 5. 确认 ramdisk 使用率
+# 5. Confirm the ramdisk usage
 df -h | grep ' /$'
 
-# 6. 查看启动日志
+# 6. View the startup logs
 cat /var/log/qnap-agent-init.log 2>/dev/null | head -50
 tail -50 /var/log/messages | grep -iE 'start|init|boot|mount'
 ```

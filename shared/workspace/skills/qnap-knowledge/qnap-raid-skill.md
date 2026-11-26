@@ -1,55 +1,55 @@
 ---
 name: qnap-raid
-description: QNAP QTS RAID 阵列状态查询、降级恢复、磁盘更换、手动重建及常见排障流程。包含大量论坛用户真实经验。
+description: QNAP QTS RAID array status queries, degraded-array recovery, disk replacement, manual rebuild, and common troubleshooting flows. Includes plenty of real-world experience from forum users.
 ---
 
-# QNAP RAID 管理与故障恢复
+# QNAP RAID Management and Failure Recovery
 
-> 适用范围：QTS 5.x / 4.5.x RAID 管理
-> 适用场景：RAID 降级警告、磁盘故障更换、重建失败、只读模式恢复
+> Scope: QTS 5.x / 4.5.x RAID management
+> Use cases: RAID degraded warnings, failed-disk replacement, failed rebuilds, read-only mode recovery
 
 ---
 
-## ⚠️ RAID 最重要的原则
+## ⚠️ The Most Important RAID Principles
 
 ```text
-RAID 不等于备份！RAID 只提供冗余，不能替代异地备份。
-降级状态下禁止随意拔盘。
-替换磁盘前，先确认要替换的是已退出阵列的失效盘，而非仍在阵列中的成员盘。
+RAID is not a backup! RAID only provides redundancy and cannot replace an off-site backup.
+Never pull disks at random while the array is degraded.
+Before replacing a disk, confirm that it is the failed disk that has left the array, not a member disk that is still in the array.
 ```
 
 ---
 
-## 一、RAID 状态查询
+## 1. Querying RAID Status
 
-### 1.1 基本状态
+### 1.1 Basic status
 
 ```sh
-# 查看 RAID 详情（核心命令）
+# View RAID details (core command)
 cat /proc/mdstat
 
-# 查看所有 md 设备详情
+# View details of all md devices
 for md in /dev/md*; do
     echo "=== ${md} ==="
     mdadm --detail "${md}" 2>/dev/null
 done
 
-# 查看存储池状态（通过日志）
+# View storage pool status (via the log)
 tail -100 /var/log/messages | grep -iE 'raid|degraded|failed|rebuild|mdadm'
 
-# 查看磁盘列表
+# List disks
 lsblk
 cat /proc/partitions
 ```
 
-### 1.2 SMART 健康检查
+### 1.2 SMART health check
 
 ```sh
-# 查看单块磁盘 SMART 信息
+# View SMART information for a single disk
 smartctl -a /dev/sda
-smartctl -H /dev/sda   # 仅看健康摘要
+smartctl -H /dev/sda   # health summary only
 
-# 批量检查所有磁盘健康
+# Check the health of all disks in bulk
 for disk in /dev/sd[a-z]; do
     [ -b "${disk}" ] || continue
     health=$(smartctl -H "${disk}" 2>/dev/null | grep 'overall-health' | awk '{print $NF}')
@@ -57,106 +57,106 @@ for disk in /dev/sd[a-z]; do
 done
 ```
 
-**注意：** QTS 自带 smartctl 可能未安装，路径可能在 `/usr/local/sbin/smartctl` 或需要从工具目录调用。
+**Note:** smartctl may not be installed with QTS; it may be at `/usr/local/sbin/smartctl` or need to be called from a tools directory.
 
 ---
 
-## 二、RAID 级别说明
+## 2. RAID Level Reference
 
-| RAID 级别 | 最少磁盘数 | 可容忍故障盘 | 特点 |
+| RAID level | Minimum disks | Failed disks tolerated | Characteristics |
 |---|---|---|---|
-| RAID 0 | 2 | 0 | 无冗余，性能最高，一块坏全毁 |
-| RAID 1 | 2 | 1（共2盘时） | 镜像，安全但空间利用率50% |
-| RAID 5 | 3 | 1 | 条带+奇偶，性能与安全平衡 |
-| RAID 6 | 4 | 2 | 双奇偶，可同时容忍2块故障 |
-| RAID 10 | 4 | 最多1块/每对 | 镜像+条带，性能和安全兼顾 |
+| RAID 0 | 2 | 0 | No redundancy, highest performance, one bad disk destroys everything |
+| RAID 1 | 2 | 1 (with 2 disks) | Mirror, safe but only 50% space utilization |
+| RAID 5 | 3 | 1 | Striping + parity, balance of performance and safety |
+| RAID 6 | 4 | 2 | Dual parity, tolerates 2 simultaneous failures |
+| RAID 10 | 4 | At most 1 per pair | Mirror + striping, good performance and safety |
 
-**RAID 5 重要提示（论坛高频错误）：**
-- RAID 5 降级后（1块坏盘）仍可读写，但**无冗余**
-- 此时再坏1块 → **数据全毁，无法恢复**
-- 降级后应立即更换磁盘重建，不要拖延
+**Important RAID 5 notes (frequent forum mistakes):**
+- A degraded RAID 5 (1 bad disk) can still be read and written, but has **no redundancy**
+- If one more disk fails at that point → **all data is lost and cannot be recovered**
+- Replace the disk and rebuild immediately after it degrades; do not delay
 
 ---
 
-## 三、RAID 降级（Degraded）恢复流程
+## 3. RAID Degraded Recovery Flow
 
-### 3.1 正常情况（GUI 操作）
+### 3.1 Normal case (GUI)
 
-1. 确认失效磁盘编号（查看 QTS 控制台告警）
-2. 热插拔更换同等或更大容量磁盘（NAS 运行中换盘）
-3. 登录 QTS → 存储与快照管理 → 选择降级阵列 → 管理 → 重建 RAID 阵列
-4. 选择新磁盘 → 应用
-5. 等待重建完成（视数据量，数小时到数十小时不等）
+1. Identify the failed disk number (check the QTS Control Panel alerts)
+2. Hot-swap in a disk of equal or larger capacity (replace the disk while the NAS is running)
+3. Log in to QTS → Storage & Snapshots → select the degraded array → Manage → Rebuild RAID Array
+4. Select the new disk → Apply
+5. Wait for the rebuild to finish (a few hours to dozens of hours depending on data volume)
 
-### 3.2 重建未自动开始（论坛常见问题）
+### 3.2 Rebuild did not start automatically (common forum problem)
 
-现象：更换新盘后 RAID 仍显示 Degraded，新盘状态显示 "not member" 或 "spare"
+Symptom: after replacing the disk the RAID still shows Degraded, and the new disk's status shows "not member" or "spare"
 
-**解决方法（用户验证有效）：**
+**Solution (verified by users):**
 ```text
-QTS Web UI → 存储与快照管理 → 选择存储池
-→ 管理降级 RAID 组 → 管理 → 配置热备盘
-→ 选择新插入的磁盘 → 应用
-重建会立即开始
+QTS Web UI → Storage & Snapshots → select the storage pool
+→ Manage the degraded RAID group → Manage → Configure spare disk
+→ Select the newly inserted disk → Apply
+The rebuild starts immediately
 ```
 
-如果 UI 操作无效，通过 SSH 手动添加：
+If the UI route does not work, add it manually via SSH:
 
 ```sh
-# 查看 md 设备名称
+# Find the md device name
 cat /proc/mdstat
 
-# 确认新盘分区（替换 sdb 为实际磁盘号）
+# Confirm the new disk's partitions (replace sdb with the actual disk)
 fdisk -l /dev/sdb
 
-# 手动将新盘分区加入 RAID（替换 md1 和 sdb3 为实际值）
+# Manually add the new disk's partition to the RAID (replace md1 and sdb3 with the actual values)
 mdadm /dev/md1 --add /dev/sdb3
 
-# 确认重建开始
+# Confirm the rebuild has started
 mdadm --detail /dev/md1 | grep -E 'State|Rebuild'
 cat /proc/mdstat
 ```
 
-**注意：** 分区号通常是 3（如 `/dev/sdb3`），因为 QNAP 使用固定分区结构。用 `fdisk -l /dev/sdb` 确认。
+**Note:** the partition number is usually 3 (e.g. `/dev/sdb3`) because QNAP uses a fixed partition layout. Confirm with `fdisk -l /dev/sdb`.
 
-### 3.3 只读模式（Read-Only）恢复
+### 3.3 Read-Only mode recovery
 
-**原因：** RAID 5/6 在降级基础上又有成员盘出现坏块，系统切换到只读保护数据。
+**Cause:** a RAID 5/6 that is already degraded has a member disk develop bad blocks, and the system switches to read-only to protect the data.
 
-**正确处理顺序：**
+**Correct order of handling:**
 ```text
-1. 【不要拔任何盘！】先确认哪块是已退出阵列的"失效盘"，哪块是仍在阵列中的"坏块盘"
-2. 替换"已退出阵列"的失效盘 → 重建阵列
-3. 重建完成，阵列恢复冗余
-4. 再替换"有坏块"的成员盘 → 再次重建
-5. 切勿颠倒顺序！
+1. [Do not pull any disk!] First confirm which one is the "failed disk" that has left the array and which is the "bad-block disk" still in the array
+2. Replace the "failed disk" that has left the array → rebuild the array
+3. When the rebuild finishes, the array has redundancy again
+4. Then replace the member disk with bad blocks → rebuild again
+5. Never reverse this order!
 ```
 
-**数据拷出（只读模式下仍可读）：**
+**Copying data out (still readable in read-only mode):**
 ```sh
-# 趁只读模式将数据拷到其他位置
-rsync -avh --progress /share/目标共享/ /share/备份位置/
+# Take advantage of read-only mode to copy data elsewhere
+rsync -avh --progress /share/SourceShare/ /share/BackupLocation/
 ```
 
 ---
 
-## 四、RAID 5 双盘故障后的数据尝试恢复
+## 4. Attempting Data Recovery After a RAID 5 Double-Disk Failure
 
-**结论：** RAID 5 双盘同时故障，官方和社区均确认：**标准方法无法恢复数据**。
+**Conclusion:** if two disks of a RAID 5 fail at the same time, both the vendor and the community confirm: **standard methods cannot recover the data**.
 
 ```text
-RAID5 只能容忍1块故障盘。
-2块同时故障 = 数据无法通过软件恢复。
+RAID 5 can tolerate only 1 failed disk.
+2 simultaneous failures = data cannot be recovered with software.
 ```
 
-**如有备份：** 重建阵列，从备份恢复。
+**If you have a backup:** rebuild the array and restore from the backup.
 
-**如无备份，想最大化数据恢复：**
-1. 不要写入任何数据到 NAS
-2. 联系专业数据恢复公司（如 DriveSavers、Ontrack）
-3. 不要自行尝试 `mdadm --create` 覆盖，会破坏残留数据
+**If you have no backup and want to maximize data recovery:**
+1. Do not write any data to the NAS
+2. Contact a professional data recovery company (such as DriveSavers or Ontrack)
+3. Do not try `mdadm --create` yourself to overwrite; it destroys the remaining data
 
-**SSH 中查看 SMART 判断磁盘状态：**
+**Check SMART over SSH to judge disk state:**
 ```sh
 smartctl -a /dev/sda3
 smartctl -a /dev/sdb3
@@ -165,83 +165,83 @@ smartctl -a /dev/sdc3
 
 ---
 
-## 五、磁盘更换最佳实践
+## 5. Disk Replacement Best Practices
 
-### 5.1 更换前检查清单
+### 5.1 Pre-replacement checklist
 ```sh
-# 1. 确认 RAID 当前状态
+# 1. Confirm the current RAID state
 cat /proc/mdstat
 
-# 2. 确认要更换的磁盘编号（从 NAS 面板 LED 或 QTS 界面确认，不要从命令行猜）
+# 2. Confirm the number of the disk to replace (confirm from the NAS panel LED or the QTS UI, do not guess from the command line)
 lsblk
 
-# 3. 确认新磁盘容量 ≥ 旧磁盘
-# QNAP 要求：新盘容量必须 ≥ 最小成员盘容量
+# 3. Confirm the new disk's capacity is >= the old disk
+# QNAP requirement: the new disk's capacity must be >= the smallest member disk's capacity
 
-# 4. 确认新磁盘在兼容列表（建议检查）
+# 4. Confirm the new disk is on the compatibility list (checking is recommended)
 # https://www.qnap.com/en/compatibility/
 ```
 
-### 5.2 热插拔注意事项
-- QNAP 大多数机型支持热插拔，但确认前先查机型规格
-- 热插拔时先将磁盘从 QTS 界面"移除"，再物理拔出
-- 新盘插入后等待系统识别（通常 30 秒内），再从界面操作
-- **不要同时更换多块磁盘**（RAID 5 同时更换 2 块 = 数据全毁）
+### 5.2 Hot-swap notes
+- Most QNAP models support hot-swapping, but check the model specifications first
+- When hot-swapping, first "remove" the disk in the QTS UI, then physically pull it out
+- After inserting the new disk, wait for the system to detect it (usually within 30 seconds) before acting in the UI
+- **Do not replace multiple disks at the same time** (replacing 2 disks at once in a RAID 5 = all data lost)
 
-### 5.3 重建期间的注意事项
+### 5.3 Notes during a rebuild
 ```sh
-# 监控重建进度
+# Monitor rebuild progress
 watch -n 60 cat /proc/mdstat
 
-# 重建期间的磁盘 I/O
+# Disk I/O during the rebuild
 iostat -x 5
 
-# 重建期间不要做以下操作：
-# - 大文件传输（会显著延长重建时间）
-# - 磁盘检查
-# - 固件升级
+# Do not do the following during a rebuild:
+# - Large file transfers (they significantly lengthen the rebuild)
+# - Disk checks
+# - Firmware upgrades
 ```
 
 ---
 
-## 六、常见 RAID 错误信息解读
+## 6. Interpreting Common RAID Error Messages
 
-| 错误信息 | 含义 | 处理方式 |
+| Error message | Meaning | Action |
 |---|---|---|
-| `RAID device in degraded mode` | 有1块盘退出阵列 | 确认失效盘，更换并重建 |
-| `Disk 2 removed` | 磁盘 2 被系统移除 | 查 SMART，确认是否真坏 |
-| `HDD SMART Rapid Test: Failed` | 磁盘 SMART 快速测试失败 | 安排更换磁盘 |
-| `NCQ timeout error` | SSD 或 HDD NCQ 命令超时 | 磁盘可能故障，检查 SMART |
-| `Host: SSD 1 Disabled NCQ since timeout error` | 因超时禁用 NCQ | 同上，优先检查该盘 |
-| `RAID Recovery failed` | 恢复操作失败 | 多盘同时故障，需专业数据恢复 |
+| `RAID device in degraded mode` | 1 disk has left the array | Identify the failed disk, replace it, and rebuild |
+| `Disk 2 removed` | Disk 2 was removed by the system | Check SMART to confirm whether it is really bad |
+| `HDD SMART Rapid Test: Failed` | The disk's SMART rapid test failed | Arrange to replace the disk |
+| `NCQ timeout error` | SSD or HDD NCQ command timed out | The disk may be failing; check SMART |
+| `Host: SSD 1 Disabled NCQ since timeout error` | NCQ disabled because of a timeout | Same as above; check that disk first |
+| `RAID Recovery failed` | The recovery operation failed | Multiple disks failed at once; professional data recovery needed |
 
 ---
 
-## 七、定期维护建议
+## 7. Routine Maintenance Recommendations
 
 ```sh
-# 查看坏块扫描结果
+# View bad-block scan results
 tail -50 /var/log/messages | grep -i 'badblock\|bad_block\|sector'
 
-# 检查所有磁盘的重新分配扇区数（Reallocated Sectors）
+# Check the reallocated sector count (Reallocated Sectors) of all disks
 for disk in /dev/sd[a-z]; do
     [ -b "${disk}" ] || continue
     reallocated=$(smartctl -A "${disk}" 2>/dev/null | awk '/^  5/{print $10}')
-    echo "${disk} 重新分配扇区: ${reallocated}"
+    echo "${disk} reallocated sectors: ${reallocated}"
 done
 ```
 
-**QTS 定期任务建议：**
-- 每月执行 SMART 测试（控制台 → 存储与快照管理 → 磁盘健康）
-- 每季度执行一次坏块扫描
-- 每年检查磁盘是否超过 5 年使用寿命
+**Recommended QTS scheduled tasks:**
+- Run a SMART test every month (Control Panel → Storage & Snapshots → Disk Health)
+- Run a bad-block scan every quarter
+- Check every year whether any disk has exceeded 5 years of service life
 
 ---
 
-## 八、安全要求
+## 8. Safety Requirements
 
-- RAID 状态查询只读，无需确认
-- 任何 `mdadm` 写操作（--add/--remove/--fail/--create）必须确认
-- 磁盘热拔之前必须确认是已退出阵列的失效盘
-- 降级阵列中不要随意拔盘
-- 重建未开始时，先尝试 GUI 操作，再考虑 SSH 手动操作
+- RAID status queries are read-only and need no confirmation
+- Any `mdadm` write operation (--add/--remove/--fail/--create) must be confirmed
+- Before hot-pulling a disk, confirm it is the failed disk that has left the array
+- Do not pull disks at random from a degraded array
+- If the rebuild has not started, try the GUI first, then consider manual SSH operations

@@ -1,9 +1,9 @@
-# 用户上下文
+# User Context
 
-本文件用于记录设备侧长期有效的用户偏好和上下文信息。
+This file records long-lived user preferences and context information on the device side.
 
-记录原则：
+Recording principles:
 
-- 只记录长期有效的信息
-- 不记录临时任务细节
-- 不记录敏感凭据
+- Record only information that stays valid long term
+- Do not record temporary task details
+- Do not record sensitive credentials

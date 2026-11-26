@@ -1,20 +1,20 @@
 ---
 name: qnap-plugins
-description: QNAP QTS 第三方 QPKG 插件使用指南，含 ZeroTier、OpenList、NPS、GoCron 的安装、诊断与排障。以及 QPKG 通用结构知识。
+description: Guide to third-party QPKG plugins on QNAP QTS, covering installation, diagnosis, and troubleshooting for ZeroTier, OpenList, NPS, and GoCron, plus general QPKG structure knowledge.
 ---
 
-# QNAP 第三方插件管理
+# QNAP Third-Party Plugin Management
 
-> 适用范围：QTS 5.x 第三方 QPKG 插件
-> 适用场景：ZeroTier 组网、多云盘挂载、内网穿透、定时任务管理
+> Scope: third-party QPKG plugins on QTS 5.x
+> Use cases: ZeroTier networking, multi-cloud-drive mounting, NAT traversal, scheduled task management
 
 ---
 
-## 一、QPKG 通用结构与操作规范
+## 1. General QPKG Structure and Operating Conventions
 
-### 1.1 QPKG 核心原理
+### 1.1 How QPKG Works
 
-每个已安装的 QPKG 都在 `/etc/config/qpkg.conf` 中记录了关键字段：
+Every installed QPKG records key fields in `/etc/config/qpkg.conf`:
 
 ```ini
 [AppName]
@@ -23,80 +23,80 @@ Version = 1.0.0
 Install_Path = /share/CACHEDEV1_DATA/.qpkg/AppName
 ```
 
-**动态获取应用安装路径（标准写法）：**
+**Getting an app's install path dynamically (standard form):**
 
 ```sh
-# 方法一：直接 getcfg（最简单）
+# Method 1: use getcfg directly (simplest)
 QPKG_ROOT=$(/sbin/getcfg <AppName> Install_Path -f /etc/config/qpkg.conf)
 
-# 方法二：sed 解析（更健壮，不依赖 getcfg 路径）
+# Method 2: sed parsing (more robust, does not depend on the getcfg path)
 QPKG_NAME="<AppName>"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 
-# 验证
-echo "安装路径: ${QPKG_ROOT}"
+# Verify
+echo "Install path: ${QPKG_ROOT}"
 ls "${QPKG_ROOT}"
 ```
 
-### 1.2 QPKG 标准服务控制
+### 1.2 Standard QPKG Service Control
 
 ```sh
-# 标准 start/stop/restart（通用于所有 QPKG）
+# Standard start/stop/restart (works for all QPKGs)
 ${QPKG_ROOT}/<AppName>.sh start
 ${QPKG_ROOT}/<AppName>.sh stop
 ${QPKG_ROOT}/<AppName>.sh restart
 
-# 或通过 init.d 中的符号链接
+# Or via the symlink in init.d
 /etc/init.d/<AppName>.sh start
 
-# 检查是否启用
+# Check whether it is enabled
 /sbin/getcfg <AppName> Enable -u -d FALSE -f /etc/config/qpkg.conf
 ```
 
-### 1.3 QPKG 常用系统目录查询
+### 1.3 Looking Up Common QPKG System Directories
 
 ```sh
-# 默认共享目录名称查询
-/sbin/getcfg SHARE_DEF defVolMP    -f /etc/config/def_share.info   # 主存储挂载点
-/sbin/getcfg SHARE_DEF defWeb      -d Qweb -f /etc/config/def_share.info      # Web 目录
-/sbin/getcfg SHARE_DEF defDownload -d Qdownload -f /etc/config/def_share.info # 下载目录
-/sbin/getcfg SHARE_DEF defMultimedia -d Qmultimedia -f /etc/config/def_share.info # 多媒体目录
+# Look up default shared folder names
+/sbin/getcfg SHARE_DEF defVolMP    -f /etc/config/def_share.info   # main storage mount point
+/sbin/getcfg SHARE_DEF defWeb      -d Qweb -f /etc/config/def_share.info      # Web directory
+/sbin/getcfg SHARE_DEF defDownload -d Qdownload -f /etc/config/def_share.info # download directory
+/sbin/getcfg SHARE_DEF defMultimedia -d Qmultimedia -f /etc/config/def_share.info # multimedia directory
 ```
 
-### 1.4 QPKG PID 文件约定
+### 1.4 QPKG PID File Convention
 
 ```sh
-# 标准 PID 文件位置
+# Standard PID file location
 PIDF=/var/run/<app_name>.pid
 
-# 检查进程是否运行
+# Check whether the process is running
 [ -f "${PIDF}" ] && kill -0 "$(cat "${PIDF}")" 2>/dev/null && echo "Running" || echo "Stopped"
 ```
 
 ---
 
-## 二、ZeroTier 插件（qnap-zerotier）
+## 2. ZeroTier Plugin (qnap-zerotier)
 
-ZeroTier 是一款异地组网工具，将多个网络设备连接到同一虚拟局域网，实现跨地区通过内网 IP 互访所有服务。与 Tailscale 同类，支持跨 NAT 穿透，无需端口转发。
+ZeroTier is a remote-site networking tool that connects multiple network devices into one virtual LAN, so all services can be reached across regions by internal IP. Similar to Tailscale, it supports NAT traversal and needs no port forwarding.
 
-### 2.1 安装方式选择
+### 2.1 Choosing an Installation Method
 
-**方式 A — QPKG 插件（推荐，带 WebUI）：**
+**Option A — QPKG plugin (recommended, with WebUI):**
 
-> **qnap-zerotier** 是为 QNAP 定制的 ZeroTier QPKG 插件，提供完整 WebUI 管理界面，无需命令行即可管理网络加入/退出、状态查看、允许列表配置。
+> **qnap-zerotier** is a ZeroTier QPKG plugin customized for QNAP. It provides a full WebUI for managing network join/leave, status viewing, and allow-list configuration, with no command line needed.
 
 ```text
-下载地址：https://github.com/iranee/qnap-zerotier/releases
-安装：App Center → 手动安装 → 上传 .qpkg 文件
+Download: https://github.com/iranee/qnap-zerotier/releases
+Install: App Center → Install Manually → upload the .qpkg file
 ```
 
-**方式 B — Docker 容器（QTS 5.x 原生 ZeroTier 不稳定时推荐）：**
+**Option B — Docker container (recommended when native ZeroTier on QTS 5.x is unstable):**
 
-QTS 5.0.1 及以后，官方 ZeroTier QPKG 在内核兼容性上存在问题（尤其是 `zerotier-cli leave` 命令超时挂起）。Docker 方式更稳定：
+From QTS 5.0.1 onward, the official ZeroTier QPKG has kernel compatibility problems (especially the `zerotier-cli leave` command hanging until timeout). The Docker approach is more stable:
 
 ```yaml
-# 安装前：必须先从 App Center 安装 QVPN，以加载 TUN 内核驱动
-# 不安装 QVPN → /dev/net/tun 不存在 → ZeroTier 无法启动
+# Before installing: you must first install QVPN from App Center to load the TUN kernel driver
+# Without QVPN → /dev/net/tun does not exist → ZeroTier cannot start
 
 services:
   zerotier:
@@ -114,230 +114,230 @@ services:
 ```
 
 ```sh
-# 加入网络
-docker exec zerotier-one zerotier-cli join <网络ID>
+# Join a network
+docker exec zerotier-one zerotier-cli join <network-ID>
 
-# 或通过预置配置文件加入（容器重启后自动加入）
+# Or join through a pre-seeded config file (joins automatically after the container restarts)
 mkdir -p /share/zerotier/data/networks.d
-touch /share/zerotier/data/networks.d/<网络ID>.conf
+touch /share/zerotier/data/networks.d/<network-ID>.conf
 ```
 
-### 2.2 ZeroTier 网络状态诊断
+### 2.2 Diagnosing ZeroTier Network Status
 
-**通过 QPKG WebUI 查看（qnap-zerotier 插件）：**
-打开插件管理界面即可查看网络状态、节点信息、加入/退出操作。
+**View via the QPKG WebUI (qnap-zerotier plugin):**
+Open the plugin management UI to see network status, node information, and join/leave actions.
 
-**通过命令行查看（Docker 模式）：**
+**View via the command line (Docker mode):**
 
 ```sh
-# 查看节点信息
+# View node information
 docker exec zerotier-one zerotier-cli info
 
-# 查看所有已加入的网络
+# View all joined networks
 docker exec zerotier-one zerotier-cli listnetworks
 
-# 查看所有 Peer 节点
+# View all peer nodes
 docker exec zerotier-one zerotier-cli listpeers
 
-# 加入网络
-docker exec zerotier-one zerotier-cli join <网络ID>
+# Join a network
+docker exec zerotier-one zerotier-cli join <network-ID>
 
-# 离开网络（注意：QTS 5.x 原生模式下此命令可能超时，Docker 模式无此问题）
-docker exec zerotier-one zerotier-cli leave <网络ID>
+# Leave a network (note: this command may time out in native mode on QTS 5.x; Docker mode does not have this problem)
+docker exec zerotier-one zerotier-cli leave <network-ID>
 ```
 
-### 2.3 ZeroTier 网络状态码含义
+### 2.3 ZeroTier Network Status Codes
 
-| 状态码 | 含义 | 处理方式 |
+| Status code | Meaning | How to handle |
 |---|---|---|
-| `OK` ✅ | 成功加入，运行正常 | 正常 |
-| `REQUESTING_CONFIGURATION` ⌛ | 正在请求配置，等待连接建立 | 稍等，通常几十秒内变为 OK |
-| `AUTHORIZING` ⌛ | 等待网络管理员在 my.zerotier.com 批准 | 登录管理控制台授权该节点 |
-| `ACCESS_DENIED` 🚫 | 节点被拒绝，管理员未授权 | 在控制台勾选允许该节点 |
-| `NOT_FOUND` 🚫 | 网络 ID 不存在或已删除 | 确认网络 ID 是否正确 |
+| `OK` ✅ | Joined successfully, running normally | Normal |
+| `REQUESTING_CONFIGURATION` ⌛ | Requesting configuration, waiting for the connection to be established | Wait; it usually becomes OK within a few dozen seconds |
+| `AUTHORIZING` ⌛ | Waiting for the network administrator to approve at my.zerotier.com | Log in to the management console and authorize the node |
+| `ACCESS_DENIED` 🚫 | Node rejected, not authorized by the administrator | Tick the node as allowed in the console |
+| `NOT_FOUND` 🚫 | The network ID does not exist or was deleted | Confirm the network ID is correct |
 
-### 2.4 ZeroTier vs Tailscale 选择建议
+### 2.4 ZeroTier vs Tailscale Selection Advice
 
 | | ZeroTier | Tailscale |
 |---|---|---|
-| 免费配额 | 25 台设备 | 100 台设备（个人版） |
-| 自托管控制平面 | 支持（自建 Moon 节点） | 需第三方 Headscale |
-| QNAP 插件支持 | qnap-zerotier QPKG（有 WebUI） | App Center 官方插件 |
-| 穿透能力 | 强，支持 Moon 中继 | 更强，DERP 中继网络全球分布 |
-| 管理界面 | my.zerotier.com 控制台 | tailscale.com 控制台 |
-| 内网路由广播 | 支持（手动配置路由） | 支持（Subnet Router） |
+| Free quota | 25 devices | 100 devices (personal plan) |
+| Self-hosted control plane | Supported (build your own Moon node) | Requires third-party Headscale |
+| QNAP plugin support | qnap-zerotier QPKG (with WebUI) | Official App Center plugin |
+| Traversal ability | Strong, supports Moon relays | Stronger, DERP relay network distributed globally |
+| Management UI | my.zerotier.com console | tailscale.com console |
+| LAN route advertisement | Supported (manually configured routes) | Supported (Subnet Router) |
 
-**选择建议：**
-- 希望有 WebUI 且设备数不多：优先用 **qnap-zerotier QPKG**
-- 希望免配置开箱即用：**Tailscale**（App Center 安装）
-- 设备多、或希望自托管控制平面：**ZeroTier + Moon**
-- ZeroTier QPKG 不稳定时：改用 Docker 模式
+**Selection advice:**
+- Want a WebUI and have few devices: prefer the **qnap-zerotier QPKG**
+- Want zero-configuration, works out of the box: **Tailscale** (install from App Center)
+- Many devices, or want a self-hosted control plane: **ZeroTier + Moon**
+- When the ZeroTier QPKG is unstable: switch to Docker mode
 
-### 2.5 qnap-zerotier 插件 v1.14.0 新增功能
+### 2.5 New Features in qnap-zerotier Plugin v1.14.0
 
-最新版本支持以下网络选项（可在 WebUI 中配置）：
-- **Allow Managed**：允许 ZeroTier 管理 IP 地址（默认开启）
-- **Allow DNS**：允许 ZeroTier 推送 DNS 配置
-- **Allow Default**：允许 ZeroTier 接管默认路由（访问整个网络）
-- **Allow Global**：允许 ZeroTier 管理全局/公网路由
+The latest version supports the following network options (configurable in the WebUI):
+- **Allow Managed**: allow ZeroTier to manage IP addresses (on by default)
+- **Allow DNS**: allow ZeroTier to push DNS configuration
+- **Allow Default**: allow ZeroTier to take over the default route (access the entire network)
+- **Allow Global**: allow ZeroTier to manage global/public routes
 
-### 2.6 TUN 驱动缺失排查
+### 2.6 Troubleshooting a Missing TUN Driver
 
 ```sh
-# 检查 TUN 模块
+# Check the TUN module
 ls -la /dev/net/tun
 lsmod | grep tun
 
-# 手动加载 TUN（仅临时，重启后失效），可以加载到启动脚本里
+# Load TUN manually (temporary only, lost after reboot); it can be added to a startup script
 modprobe tun
 
-# 永久解决：安装 QVPN QPKG（会自动在启动时加载 TUN）
-# App Center → 搜索 QVPN → 安装
+# Permanent fix: install the QVPN QPKG (it loads TUN automatically at boot)
+# App Center → search for QVPN → install
 ```
 
 ---
 
-## 三、OpenList WebDAV 多云盘挂载（qnap-openlist-webdav）
+## 3. OpenList WebDAV Multi-Cloud-Drive Mounting (qnap-openlist-webdav)
 
-将阿里云盘、夸克、百度网盘、Google Drive 等多种云盘通过 WebDAV 协议挂载到 NAS，实现统一管理。
+Mounts multiple cloud drives such as Aliyun Drive, Quark, Baidu Netdisk, and Google Drive onto the NAS over the WebDAV protocol for unified management.
 
-### 3.1 安装前提条件
+### 3.1 Prerequisites
 
 ```text
-控制台 → 应用程序 → Web 服务器 → ☑️ 启用 Web 服务器
-保持默认 80 端口（不要修改）
+Control Panel → Applications → Web Server → ☑️ Enable Web Server
+Keep the default port 80 (do not change it)
 ```
 
 ```sh
-# 验证 Web 服务器状态
+# Verify the Web server status
 /etc/init.d/Qthttpd status 2>/dev/null || \
     ss -tlnp | grep ':80'
 ```
 
-### 3.2 诊断
+### 3.2 Diagnosis
 
 ```sh
 QPKG_ROOT=$(/sbin/getcfg openlist Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
-echo "openlist 路径: ${QPKG_ROOT}"
+echo "openlist path: ${QPKG_ROOT}"
 ls "${QPKG_ROOT}"
 
-# 服务状态
-ss -tlnp | grep ':5244'   # openlist 默认端口
+# Service status
+ss -tlnp | grep ':5244'   # openlist default port
 ```
 
-### 3.3 常见问题
+### 3.3 Common Problems
 
-**忘记密码：**
+**Forgot the password:**
 ```sh
-# 通过命令行重置密码
+# Reset the password from the command line
 QPKG_ROOT=$(/sbin/getcfg openlist Install_Path -f /etc/config/qpkg.conf)
-"${QPKG_ROOT}/openlist" admin set <新密码>
+"${QPKG_ROOT}/openlist" admin set <new-password>
 
-# 初始默认凭据：admin / 123456
+# Initial default credentials: admin / 123456
 ```
 
-**HBS3 挂载 WebDAV 注意事项：**
-- 挂载名称必须为英文（中文会导致挂载失败）
-- 不能挂载 `/dav/` 根目录，必须指定具体网盘路径
-- 例：阿里云盘挂载路径格式：`/dav/aliyundrive`
+**Notes on mounting WebDAV in HBS3:**
+- The mount name must be in English (Chinese names cause the mount to fail)
+- You cannot mount the `/dav/` root; a specific cloud drive path must be given
+- Example: the mount path format for Aliyun Drive: `/dav/aliyundrive`
 
 ---
 
-## 四、NPS 内网穿透客户端（qnap-nps）
+## 4. NPS NAT Traversal Client (qnap-nps)
 
-NPS 是轻量级内网穿透代理，支持 TCP/UDP 转发、HTTP 代理、SOCKS5、P2P，适合将 QNAP 内网服务通过公网服务器暴露。
+NPS is a lightweight NAT traversal proxy supporting TCP/UDP forwarding, HTTP proxy, SOCKS5, and P2P. It is suited to exposing QNAP internal services through a public server.
 
-### 4.1 安装前提
+### 4.1 Prerequisites
 
 ```text
-控制台 → 应用程序 → Web 服务器 → 启用
+Control Panel → Applications → Web Server → Enable
 ```
 
-### 4.2 诊断
+### 4.2 Diagnosis
 
 ```sh
 QPKG_ROOT=$(/sbin/getcfg nps Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
-echo "nps 路径: ${QPKG_ROOT}"
+echo "nps path: ${QPKG_ROOT}"
 
-# 查看连接状态
+# Check connection status
 ss -tnp | grep npc
 tail -30 "${QPKG_ROOT}/logs/npc.log" 2>/dev/null
 ```
 
-**使用注意：**
-- NPS 客户端（npc）运行在 QNAP 上，连接远端的 NPS 服务端（nps）
-- 服务端需要有公网 IP 的服务器运行
-- 适合无公网 IP 情况下暴露 QNAP 的特定服务端口
+**Usage notes:**
+- The NPS client (npc) runs on the QNAP and connects to the remote NPS server (nps)
+- The server must run on a machine with a public IP
+- Suited to exposing specific QNAP service ports when there is no public IP
 
 ---
 
-## 五、GoCron 定时任务（qnap-gocron）
+## 5. GoCron Scheduled Tasks (qnap-gocron)
 
-QNAP 版 Crontab 的增强替代品，提供 WebUI 管理多个定时任务，支持任务依赖、多主从高可用、日志查看。
+An enhanced replacement for the QNAP Crontab. It provides a WebUI for managing multiple scheduled tasks and supports task dependencies, multi-master/slave high availability, and log viewing.
 
-### 5.1 安装版本选择
+### 5.1 Choosing an Installation Version
 
-| 版本 | 数据库 | 适用场景 |
+| Version | Database | Use case |
 |---|---|---|
-| `gocron_*_Sqlite3.qpkg` | SQLite3 | 首次安装，即装即用，推荐 |
-| `gocron_*_MySQL.qpkg` | MySQL/MariaDB | 已有 MySQL 数据库，升级安装 |
+| `gocron_*_Sqlite3.qpkg` | SQLite3 | First install, works right away, recommended |
+| `gocron_*_MySQL.qpkg` | MySQL/MariaDB | A MySQL database already exists, upgrade install |
 
-MySQL 版本安装前提：
+Prerequisite for the MySQL version:
 ```text
-控制台 → 应用程序 → MariaDB5（原 MySQL 服务）→ 启用
+Control Panel → Applications → MariaDB5 (formerly the MySQL service) → Enable
 ```
 
-### 5.2 默认凭据
+### 5.2 Default Credentials
 
-- 初始账号：admin
-- 初始密码：123456
+- Initial account: admin
+- Initial password: 123456
 
 ```sh
 QPKG_ROOT=$(/sbin/getcfg gocron Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
-echo "gocron 路径: ${QPKG_ROOT}"
-ss -tlnp | grep ':5920'   # gocron 默认 WebUI 端口
+echo "gocron path: ${QPKG_ROOT}"
+ss -tlnp | grep ':5920'   # gocron default WebUI port
 ```
 
 ---
 
-## 六、QPKG 提取与分析（extract_qdk.sh）
+## 6. QPKG Extraction and Analysis (extract_qdk.sh)
 
-分析已有 QPKG 安装包的内部结构，用于学习其他应用的打包方式。
+Analyze the internal structure of an existing QPKG installer, to learn how other apps are packaged.
 
-### 6.1 用法
+### 6.1 Usage
 
 ```sh
-# 解包命令
+# Extract command
 ./extract_qdk.sh extract <foldername> <pkgname>
 
-# 参数说明：
-#   extract     子命令，执行解包操作
-#   foldername  解包输出的目标文件夹名称或路径（会在其下创建 qpkg_content/ 子目录）
-#   pkgname     待解包的 .qpkg 文件名
+# Parameters:
+#   extract     subcommand, performs the extraction
+#   foldername  name or path of the output folder (a qpkg_content/ subdirectory is created under it)
+#   pkgname     file name of the .qpkg to extract
 
-# 示例：将 alist_3.28.0_x86_64.qpkg 解包到 alist/ 目录
+# Example: extract alist_3.28.0_x86_64.qpkg into the alist/ directory
 ./extract_qdk.sh extract alist alist_3.28.0_x86_64.qpkg
 
-# 解包结果结构：
-#   alist/qpkg_content/          ← 控制文件（qpkg.cfg、qinstall.sh、package_routines 等）
-#   alist/qpkg_content/data/     ← 应用程序实际文件
-#   alist/qpkg_content/data.tar.gz（或 .7z）← 数据包原始归档
-#   alist/head                   ← QPKG 头部脚本
-#   alist/tail                   ← QPKG 尾部签名区
+# Structure of the extracted result:
+#   alist/qpkg_content/          ← control files (qpkg.cfg, qinstall.sh, package_routines, etc.)
+#   alist/qpkg_content/data/     ← the app's actual files
+#   alist/qpkg_content/data.tar.gz (or .7z) ← original archive of the data package
+#   alist/head                   ← QPKG header script
+#   alist/tail                   ← QPKG trailing signature area
 ```
 
-### 6.2 重打包命令
+### 6.2 Repack Command
 
 ```sh
-# 修改文件后重新打包
+# Repack after modifying files
 ./extract_qdk.sh pack <foldername> <pkgname>
 
-# 注意：重打包需要签名证书文件 sign.crt 和 sign.key 存在于当前目录
+# Note: repacking requires the signing certificate files sign.crt and sign.key in the current directory
 ```
 
-### 6.3 脚本完整内容
+### 6.3 Full Script Contents
 
-将以下脚本保存为 `extract_qdk.sh` 并赋予执行权限（`chmod +x extract_qdk.sh`）：
+Save the following script as `extract_qdk.sh` and make it executable (`chmod +x extract_qdk.sh`):
 
 ```bash
 #!/bin/bash
@@ -466,60 +466,60 @@ case "$1" in
 esac
 ```
 
-### 6.4 QPKG 内部结构说明
+### 6.4 QPKG Internal Structure
 
-| 区域 | 内容 |
+| Region | Contents |
 |---|---|
-| 头部脚本（`head`） | Shell 安装脚本，含偏移量变量 `script_len`、`offset1`、`offset2` |
-| `control.tar` | 控制文件归档：`qpkg.cfg`、`qinstall.sh`、`package_routines`、`built_info` |
-| `data.tar.gz` / `data.tar.7z` | 应用程序实际文件 |
-| 尾部签名（`tail`） | QDK 签名区，含 `openssl cms` 数字签名 |
+| Header script (`head`) | Shell install script, containing the offset variables `script_len`, `offset1`, `offset2` |
+| `control.tar` | Control file archive: `qpkg.cfg`, `qinstall.sh`, `package_routines`, `built_info` |
+| `data.tar.gz` / `data.tar.7z` | The app's actual files |
+| Trailing signature (`tail`) | QDK signature area, containing the `openssl cms` digital signature |
 
 ---
 
-## 七、QuMagie 人像数据备份
+## 7. QuMagie Face Data Backup
 
-QuMagie v2.4.0 起支持人脸识别元数据的备份与恢复。备份原理是将每张图片/视频的元数据（相册、标签、人脸信息等）导出为独立 JSON 文件，存储于照片所在目录下的隐藏目录 `.@__thumb/` 中，文件名与照片同名，后缀为 `.json`。
+Starting with QuMagie v2.4.0, backup and restore of face-recognition metadata is supported. The backup works by exporting each image/video's metadata (albums, tags, face information, etc.) to a separate JSON file, stored in the hidden directory `.@__thumb/` under the photo's directory, with the same name as the photo and the suffix `.json`.
 
-> **注意：** QTS 5.0 及以上不再支持通过备份 MySQL `S01` 库来恢复人脸数据，系统升级后会自动重新索引导致数据丢失，必须使用 v2.4.0 的新备份机制。
+> **Note:** QTS 5.0 and above no longer support restoring face data by backing up the MySQL `S01` database. After a system upgrade the data is re-indexed automatically and lost, so the new backup mechanism of v2.4.0 must be used.
 
-### 7.1 qm_export 工具说明
+### 7.1 About the qm_export Tool
 
-`qm_export` 是 QuMagie 安装目录内自带的 CLI 工具，路径为：
+`qm_export` is a CLI tool bundled in the QuMagie install directory. Its path:
 
 ```sh
-# 定位 QuMagie 安装路径
+# Locate the QuMagie install path
 QPKG_ROOT=$(/sbin/getcfg QuMagie Install_Path -f /etc/config/qpkg.conf)
-echo "QuMagie 安装路径: ${QPKG_ROOT}"
+echo "QuMagie install path: ${QPKG_ROOT}"
 
-# qm_export 完整路径
+# Full path of qm_export
 QM_EXPORT="${QPKG_ROOT}/v2.4.0/cli/qm_export"
 ls -la "${QM_EXPORT}"
 ```
 
-### 7.2 qm_export 调用方式
+### 7.2 How qm_export Is Invoked
 
-`qumagie-backup.sh` 脚本对 `qm_export` 的调用封装如下（基于博客原文提取）：
+The `qumagie-backup.sh` script wraps the `qm_export` call as follows (extracted from the original blog post):
 
 ```sh
 #!/bin/sh
 
-# ── 配置区（修改以下四项）──────────────────────────────────────────
+# ── Configuration (change the following four items) ──────────────────────────────────────────
 export_type="metadata"
-# 可选值：
-#   metadata  仅导出元数据（相册、标签、人物等），不含原始文件
-#   full      导出媒体文件 + 元数据（文件较大）
+# Allowed values:
+#   metadata  export metadata only (albums, tags, people, etc.), without the original files
+#   full      export media files + metadata (larger)
 
-target_folder="备份/照片备份/QuMagie"
-# 备份目标路径，相对于 /share/，无需加 /share/ 前缀
+target_folder="Backup/Photo Backup/QuMagie"
+# Backup target path, relative to /share/; do not add the /share/ prefix
 
 uname="admin"
-# 执行备份的用户名，管理员可备份其他用户数据
+# User name that runs the backup; an administrator can back up other users' data
 
 password=""
-# 可选密码后缀：
-#   留空   → 实际密码为系统默认 qnapqnap
-#   123456 → 实际密码为 qnapqnap123456
+# Optional password suffix:
+#   empty  → the actual password is the system default qnapqnap
+#   123456 → the actual password is qnapqnap123456
 # ─────────────────────────────────────────────────────────────────────
 
 QPKG_ROOT=$(/sbin/getcfg QuMagie Install_Path -f /etc/config/qpkg.conf)
@@ -532,88 +532,88 @@ QM_EXPORT="${QPKG_ROOT}/v2.4.0/cli/qm_export"
     --password "qnapqnap${password}"
 ```
 
-### 7.3 使用步骤
+### 7.3 Usage Steps
 
 ```sh
-# 1. 下载或创建脚本，赋予执行权限
+# 1. Download or create the script and make it executable
 chmod 0755 /share/scripts/qumagie-backup.sh
 
-# 2. 编辑脚本，配置 export_type / target_folder / uname / password
+# 2. Edit the script and configure export_type / target_folder / uname / password
 
-# 3. 手动执行测试
+# 3. Run it manually to test
 /share/scripts/qumagie-backup.sh
 
-# 4. 配合 GoCron 或系统 crontab 实现定时自动备份
-# GoCron WebUI 添加任务，命令填写脚本完整路径即可
+# 4. Combine with GoCron or the system crontab for scheduled automatic backups
+# Add a task in the GoCron WebUI, with the full script path as the command
 ```
 
-### 7.4 备份产物说明
+### 7.4 Backup Output
 
-导出完成后，JSON 文件写入到每张照片所在目录的 `.@__thumb/` 隐藏目录：
+After the export finishes, the JSON files are written to the hidden `.@__thumb/` directory in each photo's directory:
 
 ```bash
 /share/Photo/
-└── 全家福/
+└── Family Photos/
     ├── 01.jpg
     └── .@__thumb/
-        └── 01.jpg.json    ← 元数据备份文件
+        └── 01.jpg.json    ← metadata backup file
 ```
 
-JSON 文件包含字段：`MediaType`、`Path`、人脸数组 `Faces`（含姓名、坐标、GroupId）、相册数组 `Albums`、标签 `Objects`、`Qtag` 版本标识等。
+The JSON file contains the fields: `MediaType`, `Path`, the face array `Faces` (with name, coordinates, GroupId), the album array `Albums`, the tags `Objects`, the `Qtag` version marker, and so on.
 
-### 7.5 恢复方式
+### 7.5 Restore
 
-在 QuMagie WebUI 中执行恢复操作（目前仅支持网页端手动触发），系统会读取 `.@__thumb/` 目录内的 JSON 文件重建人脸识别数据。
+Run the restore from the QuMagie WebUI (currently it can only be triggered manually from the web interface); the system reads the JSON files in the `.@__thumb/` directory to rebuild the face-recognition data.
 
-### 7.6 相关诊断命令
+### 7.6 Related Diagnostic Commands
 
 ```sh
-# 确认 qm_export 存在且可执行
+# Confirm that qm_export exists and is executable
 QPKG_ROOT=$(/sbin/getcfg QuMagie Install_Path -f /etc/config/qpkg.conf)
 ls -la "${QPKG_ROOT}/v2.4.0/cli/qm_export"
 
-# 查找已生成的 JSON 备份文件
+# Find the generated JSON backup files
 find /share/Photo -name "*.json" -path "*/.@__thumb/*" 2>/dev/null | head -20
 
-# 统计 JSON 备份文件数量
+# Count the JSON backup files
 find /share/Photo -name "*.json" -path "*/.@__thumb/*" 2>/dev/null | wc -l
 ```
 
 ---
 
-## 八、插件通用排障流程
+## 8. General Plugin Troubleshooting Flow
 
 ```sh
-# 1. 确认插件已安装
-/sbin/getcfg <插件名> Install_Path -f /etc/config/qpkg.conf
+# 1. Confirm the plugin is installed
+/sbin/getcfg <plugin-name> Install_Path -f /etc/config/qpkg.conf
 
-# 2. 确认插件已启用
-/sbin/getcfg <插件名> Enable -f /etc/config/qpkg.conf
+# 2. Confirm the plugin is enabled
+/sbin/getcfg <plugin-name> Enable -f /etc/config/qpkg.conf
 
-# 3. 获取安装路径
-QPKG_ROOT=$(/sbin/getcfg <插件名> Install_Path -f /etc/config/qpkg.conf)
+# 3. Get the install path
+QPKG_ROOT=$(/sbin/getcfg <plugin-name> Install_Path -f /etc/config/qpkg.conf)
 
-# 4. 读取启动脚本了解服务结构
+# 4. Read the startup script to understand the service structure
 ls "${QPKG_ROOT}"/*.sh 2>/dev/null
-cat "${QPKG_ROOT}"/<插件名>.sh 2>/dev/null | head -50
+cat "${QPKG_ROOT}"/<plugin-name>.sh 2>/dev/null | head -50
 
-# 5. 查看日志
+# 5. View the logs
 ls "${QPKG_ROOT}"/log/ 2>/dev/null
 ls "${QPKG_ROOT}"/logs/ 2>/dev/null
 tail -50 "${QPKG_ROOT}"/log/*.log 2>/dev/null | head -80
 
-# 6. 检查端口是否监听
-ss -tlnp | grep <端口号>
+# 6. Check whether the port is listening
+ss -tlnp | grep <port-number>
 
-# 7. 查看系统日志
-grep -i "<插件名>" /var/log/messages | tail -20
+# 7. View the system log
+grep -i "<plugin-name>" /var/log/messages | tail -20
 ```
 
 ---
 
-## 九、安全要求
+## 9. Safety Requirements
 
-- 读取插件配置和日志：只读，无需确认
-- 启动/停止插件：告知用户
-- 修改插件配置文件：必须确认
-- 禁止写入其他 QPKG 目录（仅限 qnap-agent 自身目录）
+- Reading plugin configuration and logs: read-only, no confirmation needed
+- Starting/stopping a plugin: inform the user
+- Modifying plugin configuration files: must confirm
+- Do not write into other QPKG directories (only the qnap-agent's own directory)

@@ -1,54 +1,54 @@
-# File Station 参考手册 06 — 共享链接（Share Link）
+# File Station Reference 06 — Share Links
 
-> 接口基础 URL：`http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
-
----
-
-## 共享链接概述
-
-QNAP 共享链接允许将 NAS 上的文件/文件夹通过公开 URL 分享给外部用户，支持：
-- 有效期控制（永久/指定日期/指定次数）
-- 密码保护
-- 上传权限（允许外部用户向共享文件夹上传）
-- 查看/下载权限分离
-- 访客用户管理
+> Base API URL: `http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
 
 ---
 
-## 1. 创建共享链接（create_share_link）
+## Share Link Overview
 
-### 请求
+QNAP share links let you share files/folders on the NAS with external users through a public URL. They support:
+- Expiry control (permanent / specified date / specified number of accesses)
+- Password protection
+- Upload permission (allow external users to upload to a shared folder)
+- Separate view/download permissions
+- Guest user management
+
+---
+
+## 1. Create a Share Link (create_share_link)
+
+### Request
 ```bash
 GET ?func=create_share_link
   &sid=${sid}
-  &path=${文件或文件夹完整路径}
-  &type=${共享类型}
-  &expiry_type=${过期类型}
-  &expiry_date=${过期日期}           # expiry_type=1 时必填，格式：YYYY-MM-DD
-  &access_limit_count=${访问次数}    # expiry_type=2 时必填
-  &password=${访问密码}              # 可选，留空表示无密码
-  &allow_upload=${0/1}              # 1=允许上传（仅文件夹类型）
-  &notify_email=${通知邮件}          # 可选，有人访问时通知
-  &access_enable_download=${0/1}   # 0=仅查看；1=允许下载
-  &link_name=${链接名称}             # 可选，自定义名称
+  &path=${full_path_of_file_or_folder}
+  &type=${share_type}
+  &expiry_type=${expiry_type}
+  &expiry_date=${expiry_date}           # Required when expiry_type=1, format: YYYY-MM-DD
+  &access_limit_count=${access_count}    # Required when expiry_type=2
+  &password=${access_password}              # Optional, leave empty for no password
+  &allow_upload=${0/1}              # 1=allow upload (folder type only)
+  &notify_email=${notification_email}          # Optional, notify when someone accesses
+  &access_enable_download=${0/1}   # 0=view only; 1=allow download
+  &link_name=${link_name}             # Optional, custom name
 ```
 
-**共享类型（type）**
+**Share type (type)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 文件链接（下载链接） |
-| `1` | 文件夹链接（浏览链接） |
+| `0` | File link (download link) |
+| `1` | Folder link (browse link) |
 
-**过期类型（expiry_type）**
+**Expiry type (expiry_type)**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `0` | 永不过期 |
-| `1` | 指定日期后过期 |
-| `2` | 指定访问次数后失效 |
+| `0` | Never expires |
+| `1` | Expires after the specified date |
+| `2` | Becomes invalid after the specified number of accesses |
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -65,56 +65,56 @@ GET ?func=create_share_link
 
 ---
 
-## 2. 更新共享链接（update_share_link）
+## 2. Update a Share Link (update_share_link)
 
-### 请求
+### Request
 ```bash
 GET ?func=update_share_link
   &sid=${sid}
-  &link_id=${链接ID}
-  &expiry_type=${过期类型}
-  &expiry_date=${过期日期}
-  &access_limit_count=${访问次数}
-  &password=${新密码}
+  &link_id=${link_id}
+  &expiry_type=${expiry_type}
+  &expiry_date=${expiry_date}
+  &access_limit_count=${access_count}
+  &password=${new_password}
   &allow_upload=${0/1}
   &access_enable_download=${0/1}
 ```
 
-### 返回
+### Response
 ```json
 { "status": 1 }
 ```
 
 ---
 
-## 3. 删除共享链接（delete_share_link）
+## 3. Delete a Share Link (delete_share_link)
 
-### 请求
+### Request
 ```bash
 GET ?func=delete_share_link
   &sid=${sid}
-  &link_id=${链接ID}
+  &link_id=${link_id}
 ```
 
-### 批量删除
+### Batch delete
 ```bash
 GET ?func=delete_share_link
   &sid=${sid}
-  &link_id0=${链接ID1}
-  &link_id1=${链接ID2}
+  &link_id0=${link_id1}
+  &link_id1=${link_id2}
   &total=2
 ```
 
-### 返回
+### Response
 ```json
 { "status": 1 }
 ```
 
 ---
 
-## 4. 列出所有共享链接（list_share_link）
+## 4. List All Share Links (list_share_link)
 
-### 请求
+### Request
 ```bash
 GET ?func=list_share_link
   &sid=${sid}
@@ -124,7 +124,7 @@ GET ?func=list_share_link
   &order=DESC
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -139,8 +139,8 @@ GET ?func=list_share_link
       "created_time": 1700000000,
       "expiry_type": 1,
       "expiry_date": "2025-12-31",
-      "access_count": 5,            // 已被访问次数
-      "access_limit_count": 10,     // 最大访问次数（type=2时）
+      "access_count": 5,            // Number of times accessed
+      "access_limit_count": 10,     // Maximum number of accesses (when type=2)
       "has_password": 1,
       "allow_upload": 0,
       "created_by": "admin"
@@ -151,18 +151,18 @@ GET ?func=list_share_link
 
 ---
 
-## 5. 获取共享链接成员列表（get_share_link_members）
+## 5. Get Share Link Member List (get_share_link_members)
 
-> 查看谁有权访问密码保护的共享链接。
+> See who has access to a password-protected share link.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_share_link_members
   &sid=${sid}
-  &link_id=${链接ID}
+  &link_id=${link_id}
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -170,7 +170,7 @@ GET ?func=get_share_link_members
     {
       "member_id": "guest_001",
       "type": "guest",          // guest / user
-      "name": "访客001",
+      "name": "Guest 001",
       "access_count": 3,
       "last_access": 1700050000
     }
@@ -180,19 +180,19 @@ GET ?func=get_share_link_members
 
 ---
 
-## 6. 通过共享链接下载文件（无需 sid）
+## 6. Download a File via a Share Link (no sid required)
 
-> 外部用户访问共享链接时使用的接口（无需 NAS 账号）。
+> The API used when an external user accesses a share link (no NAS account needed).
 
-### 请求
+### Request
 ```bash
 GET http://IP:8080/cgi-bin/filemanager/utilRequest.cgi
   ?func=access_share_link
-  &link_id=${链接ID}
-  &password=${密码}     # 若有密码保护则必填
+  &link_id=${link_id}
+  &password=${password}     # Required if the link is password-protected
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -209,67 +209,67 @@ GET http://IP:8080/cgi-bin/filemanager/utilRequest.cgi
 
 ---
 
-## 7. 通过共享链接上传文件（无需 sid）
+## 7. Upload a File via a Share Link (no sid required)
 
-### 请求
+### Request
 ```bash
 POST http://IP:8080/cgi-bin/filemanager/utilRequest.cgi
   ?func=upload_to_share_link
-  &link_id=${链接ID}
-  &password=${密码}
+  &link_id=${link_id}
+  &password=${password}
 
 Content-Type: multipart/form-data
-file = ${文件内容}
+file = ${file_content}
 ```
 
 ---
 
-## 8. 获取共享链接内的文件列表（get_share_link_items）
+## 8. Get the File List in a Share Link (get_share_link_items)
 
-> 对于文件夹类型的共享链接，列出其中的内容。
+> For folder-type share links, list their contents.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_share_link_items
-  &link_id=${链接ID}
-  &password=${密码}
-  &dir=${子目录路径}   # 可选，浏览子文件夹
+  &link_id=${link_id}
+  &password=${password}
+  &dir=${subdirectory_path}   # Optional, browse a subfolder
   &start=0
   &limit=100
 ```
 
 ---
 
-## 9. 获取共享链接文件缩略图（share_link_thumbnail）
+## 9. Get a Share Link File Thumbnail (share_link_thumbnail)
 
-### 请求
+### Request
 ```bash
 GET ?func=share_link_thumbnail
-  &link_id=${链接ID}
-  &password=${密码}
-  &path=${文件路径}
+  &link_id=${link_id}
+  &password=${password}
+  &path=${file_path}
   &size=${small/medium/large}
 ```
 
 ---
 
-## 10. 获取共享链接文件 stat（share_link_stat）
+## 10. Get Share Link File stat (share_link_stat)
 
-### 请求
+### Request
 ```bash
 GET ?func=share_link_stat
-  &link_id=${链接ID}
-  &password=${密码}
-  &path=${文件路径}
+  &link_id=${link_id}
+  &password=${password}
+  &path=${file_path}
 ```
 
 ---
 
-## 11. Python 共享链接管理示例
+## 11. Python Share Link Management Example
 
 ```python
 def create_temp_share_link(host, sid, path, days=7, password=None):
-    """创建 N 天后过期的共享链接"""
+    """Create a share link that expires after N days"""
     from datetime import datetime, timedelta
     
     expiry_date = (datetime.now() + timedelta(days=days)).strftime('%Y-%m-%d')
@@ -278,7 +278,7 @@ def create_temp_share_link(host, sid, path, days=7, password=None):
         'func': 'create_share_link',
         'sid': sid,
         'path': path,
-        'type': 0 if '.' in path.split('/')[-1] else 1,  # 简单判断文件/文件夹
+        'type': 0 if '.' in path.split('/')[-1] else 1,  # Simple file/folder check
         'expiry_type': 1,
         'expiry_date': expiry_date,
         'access_enable_download': 1,
@@ -292,7 +292,7 @@ def create_temp_share_link(host, sid, path, days=7, password=None):
     return resp.json()
 
 def list_all_share_links(host, sid):
-    """列出所有共享链接"""
+    """List all share links"""
     resp = requests.get(
         f"http://{host}:8080/cgi-bin/filemanager/utilRequest.cgi",
         params={'func': 'list_share_link', 'sid': sid, 'limit': 200}
@@ -300,7 +300,7 @@ def list_all_share_links(host, sid):
     return resp.json().get('datas', [])
 
 def cleanup_expired_links(host, sid):
-    """清理所有已创建超过有效期的链接"""
+    """Clean up all links that have passed their expiry"""
     links = list_all_share_links(host, sid)
     import time
     now = int(time.time())
@@ -308,8 +308,8 @@ def cleanup_expired_links(host, sid):
     to_delete = []
     for link in links:
         if link.get('expiry_type') == 1:
-            # 检查是否已过期（需解析日期）
-            pass  # 根据实际逻辑处理
+            # Check whether it has expired (the date must be parsed)
+            pass  # Handle according to the actual logic
     
     return to_delete
 ```

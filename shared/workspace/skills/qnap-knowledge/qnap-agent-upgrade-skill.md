@@ -1,59 +1,59 @@
 ---
 name: qnap-agent-upgrade
-description: qnap-agent 二进制、技能和脚本更新流程，工作空间备份，以及升级回滚规范。
+description: qnap-agent binary, skill, and script update procedures, workspace backup, and upgrade rollback rules.
 ---
 
-# Agent 自升级操作规程
+# Agent Self-Upgrade Procedure
 
-> 适用范围：qnap-agent 的二进制升级、技能更新、脚本更新和回滚
-> 适用场景：用户要求升级 agent，或检查项目是否有新内容
+> Scope: qnap-agent binary upgrades, skill updates, script updates, and rollback
+> When to use: the user asks to upgrade the agent, or to check whether the project has new content
 
 ---
 
-## 一、升级类型
+## 1. Upgrade Types
 
-| 类型 | 内容 | 执行方式 |
+| Type | Content | How to run |
 |---|---|---|
-| 插件包升级 | qnap-agent 整体（含二进制、技能、脚本） | 下载 `.qpkg` 安装包，通过 App Center 手动安装 |
-| 内容热更新 | 单独的技能文件（`.md`）或工具脚本（`.sh`） | 拉取最新文件，比对后增量合并 |
-| 二进制升级 | `picoclaw` / `picoclaw-launcher` | 下载到 `${QPKG_ROOT}/update/`，由 `watchdog.sh` 处理 |
+| Plugin package upgrade | The whole qnap-agent (binaries, skills, scripts) | Download the `.qpkg` installer and install it manually through App Center |
+| Content hot update | Individual skill files (`.md`) or tool scripts (`.sh`) | Pull the latest files, compare, and merge incrementally |
+| Binary upgrade | `picoclaw` / `picoclaw-launcher` | Download to `${QPKG_ROOT}/update/`; `watchdog.sh` handles it |
 
 ---
 
-## 二、更新来源与操作流程
+## 2. Update Sources and Procedure
 
-### 2.1 qnap-agent 插件更新
+### 2.1 qnap-agent plugin update
 
-**项目地址：** https://github.com/iranee/qnap-agent/releases
+**Project URL:** https://github.com/iranee/qnap-agent/releases
 
-**情况 A：有新安装包（.qpkg）**
+**Case A: a new installer (.qpkg) is available**
 
-1. **先备份**：建议用户将 `workspace/memory/` 和 `workspace/config.json` 备份到安装目录以外的位置（如共享文件夹），防止升级异常导致记忆丢失
-2. 告知用户从上述地址下载最新 `.qpkg` 文件
-3. 用户通过 QTS App Center → 手动安装 → 上传 `.qpkg` 完成升级
-4. 安装过程会自动备份用户数据、更新所有文件、恢复用户数据
+1. **Back up first**: suggest that the user back up `workspace/memory/` and `workspace/config.json` to a location outside the install directory (such as a shared folder), so that a failed upgrade cannot cost them their memory
+2. Tell the user to download the latest `.qpkg` file from the URL above
+3. The user completes the upgrade through QTS App Center → Install Manually → upload the `.qpkg`
+4. The installer automatically backs up user data, updates all files, and restores user data
 
-**情况 B：无新安装包，仅有单独的技能文件或脚本更新**
+**Case B: no new installer, only individual skill file or script updates**
 
-1. 从项目仓库拉取最新的 `.md` 或 `.sh` 文件
-2. 与当前使用的文件做 **逐行比对**（`diff`）
-3. 将更新/修正内容 **增量合并** 到现有文件：
-   - **不要整体覆盖**，防止丢失使用期间 Agent 自行沉淀的内容（如 `qnap-learned-*` 技能、用户修改的 MEMORY.md 等）
-   - 仅修改变动的部分，保留本地新增内容
-4. 涉及脚本更新时提醒用户重启服务：`${QPKG_ROOT}/qnap-agent.sh restart`
+1. Pull the latest `.md` or `.sh` files from the project repository
+2. Do a **line-by-line comparison** (`diff`) against the files currently in use
+3. **Merge the updated/corrected content incrementally** into the existing files:
+   - **Do not overwrite wholesale**, to avoid losing content the agent accumulated on its own during use (such as `qnap-learned-*` skills and a MEMORY.md the user has modified)
+   - Change only the parts that differ, and keep locally added content
+4. When scripts are updated, remind the user to restart the service: `${QPKG_ROOT}/qnap-agent.sh restart`
 
-### 2.2 picoclaw 二进制更新
+### 2.2 picoclaw binary update
 
-**项目地址：** https://github.com/sipeed/picoclaw/releases
+**Project URL:** https://github.com/sipeed/picoclaw/releases
 
-1. 根据 NAS 架构（`uname -m`）下载对应的二进制文件
-2. 放入 `${QPKG_ROOT}/update/` 目录
-3. `watchdog.sh` 每 5 分钟自动扫描，发现后执行：停服务 → 备份 → 替换 → 重启
-4. 也可手动触发：`sh ${QPKG_ROOT}/watchdog.sh upgrade`
+1. Download the binary matching the NAS architecture (`uname -m`)
+2. Put it in the `${QPKG_ROOT}/update/` directory
+3. `watchdog.sh` scans every 5 minutes; when it finds the file it runs: stop service → back up → replace → restart
+4. You can also trigger it manually: `sh ${QPKG_ROOT}/watchdog.sh upgrade`
 
 ---
 
-## 三、picoclaw 二进制升级（手动）
+## 3. picoclaw Binary Upgrade (Manual)
 
 ```sh
 QPKG_NAME="qnap-agent"
@@ -72,52 +72,52 @@ curl -L "${DOWNLOAD_URL}" -o "${UPDATE_DIR}/picoclaw"
 chmod +x "${UPDATE_DIR}/picoclaw"
 
 if "${UPDATE_DIR}/picoclaw" version > /dev/null 2>&1; then
-    echo "升级包已就绪，看门狗会自动完成升级。"
+    echo "Upgrade package is ready; the watchdog will complete the upgrade automatically."
 fi
 ```
 
-原则：
+Principles:
 
-- 不要直接替换正在运行的二进制。
-- 二进制放到 `update/` 后，让 `watchdog.sh` 完成后续处理。
+- Do not replace a running binary directly.
+- Once the binary is in `update/`, let `watchdog.sh` handle the rest.
 
 ---
 
-## 四、技能更新
+## 4. Skill Updates
 
-技能目录当前是：
+The skills directory is currently:
 
 ```text
 ${QPKG_ROOT}/workspace/skills/
 ```
 
-更新原则：
+Update principles:
 
-- 新文件直接加入。
-- 已存在文件先比对，再确认覆盖。
-- 变动较大时先展示差异，再更新。
-- 学习型技能 `qnap-learned-*` 保留用户本地内容。
+- Add new files directly.
+- For files that already exist, compare first, then confirm before overwriting.
+- When the changes are large, show the differences first, then update.
+- For learned skills `qnap-learned-*`, keep the user's local content.
 
 ---
 
-## 五、脚本更新
+## 5. Script Updates
 
-根目录脚本当前是：
+The scripts in the root directory are currently:
 
 - `${QPKG_ROOT}/qnap-agent.sh`
 - `${QPKG_ROOT}/init-system.sh`
 - `${QPKG_ROOT}/watchdog.sh`
 
-更新脚本时：
+When updating scripts:
 
-- 先备份旧文件
-- 再替换新文件
-- 保持执行权限
-- 涉及服务行为变化时提醒用户重启服务
+- Back up the old file first
+- Then replace it with the new file
+- Keep the execute permission
+- When the change affects service behavior, remind the user to restart the service
 
 ---
 
-## 六、看门狗失效时的手动升级
+## 6. Manual Upgrade When the Watchdog Fails
 
 ```sh
 QPKG_NAME="qnap-agent"
@@ -130,7 +130,7 @@ chmod +x ${QPKG_ROOT}/picoclaw
 ${QPKG_ROOT}/qnap-agent.sh start
 ```
 
-如果还带有 launcher：
+If a launcher is included as well:
 
 ```sh
 mv ${QPKG_ROOT}/update/picoclaw-launcher ${QPKG_ROOT}/picoclaw-launcher
@@ -139,7 +139,7 @@ chmod +x ${QPKG_ROOT}/picoclaw-launcher
 
 ---
 
-## 七、回滚
+## 7. Rollback
 
 ```sh
 BACKUP_DIR="${QPKG_ROOT}/backup"
@@ -157,7 +157,7 @@ ${QPKG_ROOT}/qnap-agent.sh start
 
 ---
 
-## 八、版本与日志检查
+## 8. Version and Log Checks
 
 ```sh
 ${QPKG_ROOT}/picoclaw version
@@ -168,60 +168,60 @@ cat ${QPKG_ROOT}/log/qnap-agent-init.log
 
 ---
 
-## 九、工作空间定期备份
+## 9. Regular Workspace Backup
 
-### 9.1 为什么需要备份
+### 9.1 Why back up
 
-workspace 目录包含 agent 的全部运行时数据：config.json（网关核心配置）、memory/（对话记忆）、skills/（技能知识）、state/（系统状态）。插件升级、磁盘故障、误操作都可能导致数据丢失。**建议用户在 QNAP 共享文件夹中设置一个专用备份目录，定期保存完整 workspace 快照。**
+The workspace directory holds all of the agent's runtime data: config.json (the core gateway configuration), memory/ (conversation memory), skills/ (skill knowledge), and state/ (system state). Plugin upgrades, disk failures, and mistaken operations can all cause data loss. **Suggest that the user set up a dedicated backup directory in a QNAP shared folder and regularly save a full snapshot of the workspace there.**
 
-### 9.2 设置备份目录
+### 9.2 Set up the backup directory
 
-建议用户在 QNAP 共享文件夹中创建一个专用目录，例如：
+Suggest that the user create a dedicated directory in a QNAP shared folder, for example:
 
 ```text
-/share/<共享文件夹名>/qnap-agent-backup/
+/share/<shared-folder-name>/qnap-agent-backup/
 ```
 
-> 选择用户自己可以读写的位置（如 Public、home 等），确保升级或重装插件时不会被覆盖。
+> Choose a location the user can read and write (such as Public or home), and make sure it will not be overwritten when the plugin is upgraded or reinstalled.
 
-### 9.3 备份内容
+### 9.3 What to back up
 
-| 备份目标 | 路径 | 重要程度 |
+| Backup target | Path | Importance |
 |---------|------|---------|
-| 网关配置 | `workspace/config.json` | 必须 |
-| 对话记忆 | `workspace/memory/` | 必须 |
-| 技能知识 | `workspace/skills/` | 建议 |
-| 系统状态 | `workspace/state/` | 可选 |
+| Gateway configuration | `workspace/config.json` | Required |
+| Conversation memory | `workspace/memory/` | Required |
+| Skill knowledge | `workspace/skills/` | Recommended |
+| System state | `workspace/state/` | Optional |
 
-### 9.4 备份脚本
+### 9.4 Backup script
 
-Agent 可在用户确认后将以下脚本保存到 `scripts/workspace-backup.sh`：
+With the user's confirmation, the agent may save the following script to `scripts/workspace-backup.sh`:
 
 ```sh
 #!/bin/sh
-# workspace 定期备份脚本
-# 用法: sh scripts/workspace-backup.sh [备份目标目录]
+# Regular workspace backup script
+# Usage: sh scripts/workspace-backup.sh [backup target directory]
 
 QPKG_NAME="qnap-agent"
 CONF=/etc/config/qpkg.conf
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f ${CONF} 2>/dev/null)
 WORKSPACE="${QPKG_ROOT}/workspace"
 
-# 备份目标目录（参数1，或使用默认路径）
+# Backup target directory (argument 1, or the default path)
 BACKUP_DIR="${1:-/share/Public/qnap-agent-backup}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 BACKUP_FILE="${BACKUP_DIR}/workspace-backup-${TIMESTAMP}.tar.gz"
 
-# 检查源目录
+# Check the source directory
 if [ ! -d "${WORKSPACE}" ]; then
-    echo "错误: workspace 目录不存在: ${WORKSPACE}"
+    echo "Error: workspace directory does not exist: ${WORKSPACE}"
     exit 1
 fi
 
-# 创建备份目录
+# Create the backup directory
 mkdir -p "${BACKUP_DIR}"
 
-# 打包备份（排除不需要的临时文件）
+# Pack the backup (excluding unneeded temporary files)
 tar czf "${BACKUP_FILE}" \
     --exclude='*.tmp' \
     --exclude='__pycache__' \
@@ -230,125 +230,125 @@ tar czf "${BACKUP_FILE}" \
 
 if [ $? -eq 0 ]; then
     SIZE=$(du -sh "${BACKUP_FILE}" | cut -f1)
-    echo "备份完成: ${BACKUP_FILE} (${SIZE})"
+    echo "Backup complete: ${BACKUP_FILE} (${SIZE})"
 else
-    echo "备份失败"
+    echo "Backup failed"
     exit 1
 fi
 
-# 自动清理：仅保留最近 5 份备份
+# Automatic cleanup: keep only the 5 most recent backups
 cd "${BACKUP_DIR}" && ls -1t workspace-backup-*.tar.gz | tail -n +6 | xargs rm -f 2>/dev/null
-echo "当前备份数量: $(ls -1 workspace-backup-*.tar.gz 2>/dev/null | wc -l)"
+echo "Current number of backups: $(ls -1 workspace-backup-*.tar.gz 2>/dev/null | wc -l)"
 ```
 
-### 9.5 定期执行
+### 9.5 Run it regularly
 
-用户可通过 QTS 任务计划或 picoclaw cron 设置定期备份，例如每天凌晨 3 点：
+The user can set up a regular backup with the QTS Task Scheduler or picoclaw cron, for example every day at 3 a.m.:
 
 ```sh
-# QTS crontab 方式
+# QTS crontab method
 echo "0 3 * * * /bin/sh ${QPKG_ROOT}/workspace/scripts/workspace-backup.sh /share/Public/qnap-agent-backup >> ${QPKG_ROOT}/log/backup.log 2>&1" >> /etc/config/crontab
 /etc/init.d/crond.sh restart
 ```
 
-### 9.6 恢复备份
+### 9.6 Restore a backup
 
 ```sh
-# 1. 先停止服务
+# 1. Stop the service first
 ${QPKG_ROOT}/qnap-agent.sh stop
 
-# 2. 备份当前 workspace（以防恢复失败）
+# 2. Back up the current workspace (in case the restore fails)
 cp -r ${QPKG_ROOT}/workspace ${QPKG_ROOT}/workspace.pre-restore
 
-# 3. 解压恢复（覆盖）
+# 3. Extract to restore (overwrites)
 tar xzf /share/Public/qnap-agent-backup/workspace-backup-XXXXXXXX_XXXXXX.tar.gz \
     -C ${QPKG_ROOT}/
 
-# 4. 重启服务
+# 4. Restart the service
 ${QPKG_ROOT}/qnap-agent.sh start
 ```
 
-### 9.7 升级前备份提醒
+### 9.7 Pre-upgrade backup reminder
 
-在执行任何升级操作（插件包升级、二进制升级、技能更新）之前，**必须先提醒用户运行一次手动备份**：
+Before running any upgrade operation (plugin package upgrade, binary upgrade, skill update), **you must first remind the user to run a manual backup**:
 
-> 建议先运行 `sh scripts/workspace-backup.sh` 备份当前工作空间，再进行升级操作。
+> Suggest running `sh scripts/workspace-backup.sh` first to back up the current workspace, and only then performing the upgrade.
 
 ---
 
-## 十、安全要求
+## 10. Safety Requirements
 
-- 升级前先确认当前版本和目标版本。
-- 更新技能或脚本时先备份。
-- 二进制替换优先走看门狗。
-- 回滚前先确认最近备份目录内容。
+- Before upgrading, confirm the current version and the target version.
+- Back up before updating skills or scripts.
+- For binary replacement, prefer going through the watchdog.
+- Before rolling back, confirm the contents of the most recent backup directory.
 
-当前真实路径：
+Current actual paths:
 
-- 服务脚本：`${QPKG_ROOT}/qnap-agent.sh`
-- 初始化脚本：`${QPKG_ROOT}/init-system.sh`
-- 看门狗脚本：`${QPKG_ROOT}/watchdog.sh`
-- 主程序：`${QPKG_ROOT}/picoclaw`
-- Launcher：`${QPKG_ROOT}/picoclaw-launcher`
-- 升级目录：`${QPKG_ROOT}/update`
-- 备份目录：`${QPKG_ROOT}/backup`
-- 工作空间备份：`/share/Public/qnap-agent-backup`（用户自定义）
+- Service script: `${QPKG_ROOT}/qnap-agent.sh`
+- Initialization script: `${QPKG_ROOT}/init-system.sh`
+- Watchdog script: `${QPKG_ROOT}/watchdog.sh`
+- Main program: `${QPKG_ROOT}/picoclaw`
+- Launcher: `${QPKG_ROOT}/picoclaw-launcher`
+- Upgrade directory: `${QPKG_ROOT}/update`
+- Backup directory: `${QPKG_ROOT}/backup`
+- Workspace backup: `/share/Public/qnap-agent-backup` (user-defined)
 ---
 name: qnap-agent-upgrade
-description: qnap-agent 二进制、技能和脚本更新流程，工作空间备份，以及升级回滚规范。
+description: qnap-agent binary, skill, and script update procedures, workspace backup, and upgrade rollback rules.
 ---
 
 
 
 
-## 十一、工具调用失败回退策略（三问原则）
+## 11. Fallback Strategy When a Tool Call Fails (Three-Question Principle)
 
-> 工具调用失败时，不盲目重试同类方案，执行系统化"三问"评估后再决定下一步。
+> When a tool call fails, do not blindly retry the same kind of approach. Run a systematic "three questions" assessment before deciding the next step.
 
-### 触发条件
+### Trigger conditions
 
-以下任一情况发生时立即进入三问流程：
+Enter the three-question process immediately when any of the following happens:
 
-- 工具调用被安全规则拦截
-- 工具调用返回错误（命令不存在、权限不足、执行失败）
-- 连续两次在同一方向上失败
-- 用户指出"你一直在试同一个方向"
+- A tool call is blocked by a security rule
+- A tool call returns an error (command not found, insufficient permissions, execution failure)
+- Two consecutive failures in the same direction
+- The user points out "you keep trying the same direction"
 
-### 三问流程
+### The three-question process
 
-**第一问：B 计划是什么？**
-执行前必须明确备选方案和执行路径。没有 B 计划则直接告知用户，停止尝试。
+**Question 1: What is plan B?**
+Before executing, you must be clear about the alternative and its execution path. If there is no plan B, tell the user directly and stop trying.
 
-**第二问：失败原因与本质区别？**
-每次失败后必须说明：上次失败原因是什么？这次有什么本质不同？如果本质相同（如只是换了个包管理器），禁止继续。
+**Question 2: What was the cause of failure, and what is the essential difference?**
+After each failure you must state: what was the cause of the last failure? What is essentially different this time? If it is essentially the same (for example, just switching to a different package manager), do not continue.
 
-**第三问：继续尝试 vs 告知用户？**
-同一方向失败 2 次后必须评估：有明确新路径则继续，否则告知用户限制并提供替代方案，让用户自主决策。
+**Question 3: Keep trying vs. tell the user?**
+After 2 failures in the same direction you must evaluate: if there is a clear new path, continue; otherwise tell the user about the limitation and offer alternatives, so that the user can decide for themselves.
 
-### 决策规则
+### Decision rules
 
-| 规则 | 说明 |
+| Rule | Description |
 |------|------|
-| 无 B 计划，不尝试 | 没有备选方案就告知用户 |
-| 本质相同，不重试 | 换了个名字不算新方案 |
-| 两次失败，必评估 | 同一方向失败 2 次必须评估价值 |
-| 失败后，必回复 | 每次失败必须在回复中说明原因 |
+| No plan B, no attempt | With no alternative, tell the user |
+| Essentially the same, no retry | Renaming something does not make it a new approach |
+| Two failures, must evaluate | After 2 failures in the same direction you must evaluate the value |
+| After a failure, must reply | Every failure must be explained in the reply |
 
 ---
 
-## 十二、重启后上下文恢复
+## 12. Context Recovery After a Restart
 
-> 重启不是断点，而是延续。Agent 执行 restart 后必须恢复上下文连续性。
+> A restart is not a break, it is a continuation. After the agent runs restart, it must restore continuity of context.
 
-### 临时记忆文件路径
+### Temporary memory file path
 
-使用 workspace 相对路径，agent 可直接读写：
+Use the workspace-relative path, which the agent can read and write directly:
 
 ```
 workspace/tmp/restart_context.json
 ```
 
-对应完整路径（用于 shell 脚本）：
+The corresponding full path (for shell scripts):
 
 ```sh
 QPKG_ROOT=$(/sbin/getcfg qnap-agent Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
@@ -356,28 +356,28 @@ CONTEXT_FILE="${QPKG_ROOT}/workspace/tmp/restart_context.json"
 mkdir -p "${QPKG_ROOT}/workspace/tmp"
 ```
 
-### 重启前：保存上下文快照
+### Before the restart: save a context snapshot
 
-每次准备执行 restart 前，先写入：
+Every time before you are about to run restart, write this first:
 
 ```json
 {
   "timestamp": "2026-06-10 14:00:00",
-  "trigger": "触发原因描述",
+  "trigger": "Description of the trigger reason",
   "last_command": "qnap-agent.sh restart",
   "pending_tasks": [
-    "重启后需要继续的任务1",
-    "重启后需要继续的任务2"
+    "Task 1 to continue after the restart",
+    "Task 2 to continue after the restart"
   ],
-  "conversation_context": "当前对话的简要上下文"
+  "conversation_context": "Brief context of the current conversation"
 }
 ```
 
-必填字段：`timestamp`、`trigger`、`last_command`、`pending_tasks`、`conversation_context`
+Required fields: `timestamp`, `trigger`, `last_command`, `pending_tasks`, `conversation_context`
 
-### 重启后：立即恢复
+### After the restart: recover immediately
 
-服务恢复后第一时间：
+As soon as the service is back:
 
 ```sh
 CONTEXT_FILE="${QPKG_ROOT}/workspace/tmp/restart_context.json"
@@ -387,10 +387,10 @@ if [ -f "${CONTEXT_FILE}" ]; then
 fi
 ```
 
-恢复步骤：读取文件 → 向用户报告"服务已重启，我刚才在执行 [xxx]，现在继续..." → 执行 pending_tasks → 清理文件
+Recovery steps: read the file → report to the user "The service has restarted. I was in the middle of [xxx], and I'm continuing now..." → run pending_tasks → clean up the file
 
-### 注意事项
+### Notes
 
-- `workspace/tmp/` 在系统重启后会清空（与 `/tmp` 不同，这里是磁盘路径，但语义上用于临时数据）
-- 不要在 pending_tasks 中包含破坏性操作（删除、格式化等）
-- 上下文文件是纯 JSON，便于程序化解析
+- `workspace/tmp/` is cleared when the system restarts (unlike `/tmp`, this is a disk path, but it is semantically used for temporary data)
+- Do not include destructive operations (delete, format, etc.) in pending_tasks
+- The context file is pure JSON, which makes it easy to parse programmatically

@@ -1,8 +1,8 @@
 # QNAP Agent Tools
 
-本文件描述 QNAP Agent 在当前设备侧可调用的主要工具类别。
+This file describes the main categories of tools the QNAP Agent can call on the current device.
 
-## 内置命令
+## Built-in commands
 
 - `/sbin/getcfg`
 - `docker`
@@ -13,15 +13,15 @@
 - `free`
 - `uptime`
 
-## QNAP 专有工具
+## QNAP-specific tools
 
 - `/usr/local/cayin/bin/ffmpeg`
 - `/usr/local/cayin/bin/ffprobe`
 
-## 本地辅助目录
+## Local helper directories
 
-- `skills/`：本地技能包
-- `memory/`：长期记忆与系统快照
-- `state/`：状态标记
+- `skills/`: local skill packages
+- `memory/`: long-term memory and system snapshots
+- `state/`: state markers
 
-更多限制和允许项以 `config.json` 中的工具配置为准。
+For further restrictions and allowed items, go by the tool configuration in `config.json`.

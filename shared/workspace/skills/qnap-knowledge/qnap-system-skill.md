@@ -1,103 +1,103 @@
 ---
 name: qnap-system
-description: QNAP QTS 系统结构、路径、服务管理、命令差异、QPKG 机制与系统级操作规范。
+description: QNAP QTS system structure, paths, service management, command differences, the QPKG mechanism, and system-level operating rules.
 ---
 
-# QTS 系统核心知识
+# QTS Core System Knowledge
 
-> 适用范围：QNAP QTS 5.x（兼容 4.5.x）
-> 适用场景：系统查询、路径判断、服务管理、配置读取、QPKG 应用管理
+> Applies to: QNAP QTS 5.x (compatible with 4.5.x)
+> Use cases: system queries, path decisions, service management, reading configuration, QPKG app management
 
 ---
 
-## 一、【必读】QTS 文件系统持久化规则
+## 1. [Required Reading] QTS Filesystem Persistence Rules
 
-> ⚠️ 这是 QTS 上最容易踩的坑。不理解这一点，很多操作重启后"失效"找不到原因。
-> 详细陷阱见：`qnap-skills/qnap-quirks-skill.md`
+> ⚠️ This is the easiest trap to fall into on QTS. If you do not understand it, many changes will "stop working" after a reboot and you will not know why.
+> For detailed pitfalls see: `qnap-skills/qnap-quirks-skill.md`
 
-### QTS 存储层次（哪些目录重启后消失）
+### QTS storage layers (which directories vanish after a reboot)
 
 ```sh
-# 快速检查当前目录的持久性
+# Quickly check the persistence of the current directory
 df -h | head -20
-# 看 "/" 的挂载点类型：none/ramdisk/tmpfs → 内存盘，重启清空
+# Look at the mount type of "/": none/ramdisk/tmpfs → RAM disk, cleared on reboot
 
-# ❌ 重启后清空：
-/                  # RAM disk 根目录（16-400MB）
+# ❌ Cleared on reboot:
+/                  # RAM disk root (16-400MB)
 /tmp/              # tmpfs
-/root/             # 在 RAM disk 上
-/var/run/          # 在 RAM disk 上（PID文件除外，这是正常行为）
-/opt/              # 软链接聚合点，重启后由 QPKG 重新创建
+/root/             # On the RAM disk
+/var/run/          # On the RAM disk (except PID files, which is normal behavior)
+/opt/              # Symlink aggregation point, recreated by QPKGs after reboot
 
-# ✅ 重启后保留（持久化）：
-/etc/config/       # QNAP 核心配置目录（挂载自 HDA_ROOT）
-/share/            # 所有用户数据（HDD/SSD 上）
-${QPKG_ROOT}/      # QPKG 安装目录（在 /share/ 上）
+# ✅ Kept after reboot (persistent):
+/etc/config/       # QNAP core configuration directory (mounted from HDA_ROOT)
+/share/            # All user data (on HDD/SSD)
+${QPKG_ROOT}/      # QPKG install directory (on /share/)
 ```
 
-**实用规则**：
-- 配置放 `/etc/config/`，数据放 `/share/`，工具放 `${QPKG_ROOT}/tools/`
-- 所有临时操作（PID、日志临时文件）放 `/tmp/` 或 `/var/run/`（重启前有效）
-- `/root/` 目录不持久，SSH 公钥实际存在 `/etc/config/ssh/authorized_keys`
+**Practical rules**:
+- Put configuration in `/etc/config/`, data in `/share/`, and tools in `${QPKG_ROOT}/tools/`
+- Put all temporary things (PIDs, temporary log files) in `/tmp/` or `/var/run/` (valid until reboot)
+- `/root/` is not persistent; SSH public keys are actually stored in `/etc/config/ssh/authorized_keys`
 
-## 二、QTS ≠ 标准 Linux
+## 2. QTS ≠ Standard Linux
 
-### 1.1 缺失或不完整的工具
+### 1.1 Missing or incomplete tools
 
-| 标准 Linux 工具 | QTS 状态 | 正确做法 |
+| Standard Linux tool | QTS status | Correct approach |
 |---|---|---|
-| `lsb_release` | 不存在 | `cat /etc/os-release` 或 `getcfg System Version` |
-| `apt/dpkg/yum/dnf` | 不存在 | 禁止安装系统包 |
-| `systemctl` | 不完整 | `/etc/init.d/<service> start/stop/restart/status` |
-| `journalctl` | 不存在 | `cat /var/log/messages` + `dmesg` |
-| `nohup` | 不存在 | `bash -c '...' & disown` |
-| `timedatectl` | 不存在 | `date` + `getcfg` |
-| `hostnamectl` | 不存在 | `hostname` + `getcfg System Hostname` |
-| `useradd/usermod` | 存在但禁止使用 | QTS Web 界面管理 |
-| `screen/tmux` | 不存在 | `bash -c '...' & disown` 或 `at` |
-| `htop/glances` | 不存在 | `top`，或放到 `${QPKG_ROOT}/tools/` |
-| `jq` | 不存在 | 放到 `${QPKG_ROOT}/tools/jq` |
-| `smartctl` | 路径不标准 | `/usr/local/sbin/smartctl` 或 `tools/smartctl` |
+| `lsb_release` | Does not exist | `cat /etc/os-release` or `getcfg System Version` |
+| `apt/dpkg/yum/dnf` | Does not exist | Do not install system packages |
+| `systemctl` | Incomplete | `/etc/init.d/<service> start/stop/restart/status` |
+| `journalctl` | Does not exist | `cat /var/log/messages` + `dmesg` |
+| `nohup` | Does not exist | `bash -c '...' & disown` |
+| `timedatectl` | Does not exist | `date` + `getcfg` |
+| `hostnamectl` | Does not exist | `hostname` + `getcfg System Hostname` |
+| `useradd/usermod` | Exist but must not be used | Manage through the QTS web interface |
+| `screen/tmux` | Do not exist | `bash -c '...' & disown` or `at` |
+| `htop/glances` | Do not exist | `top`, or put them in `${QPKG_ROOT}/tools/` |
+| `jq` | Does not exist | Put it in `${QPKG_ROOT}/tools/jq` |
+| `smartctl` | Non-standard path | `/usr/local/sbin/smartctl` or `tools/smartctl` |
 
-### 1.2 Shell 环境
+### 1.2 Shell environment
 
 ```sh
-/bin/sh   →  BusyBox ash（不是 bash，某些语法不支持）
-/bin/bash →  通常存在，但版本较旧（4.x）
+/bin/sh   →  BusyBox ash (not bash; some syntax is unsupported)
+/bin/bash →  Usually present, but an old version (4.x)
 ```
 
-**ash vs bash 关键差异（避免踩坑）：**
+**Key ash vs bash differences (avoid the pitfalls):**
 
 ```sh
-# ❌ bash 扩展语法，ash 不支持
-[[ -f file ]]          → 改用  [ -f file ]
-source ./config.sh     → 改用  . ./config.sh
-arr=(a b c)            → ash 不支持数组
-echo "${var,,}"        → ash 不支持大小写转换
-$'\n'                  → ash 某些版本不支持
+# ❌ bash extensions, unsupported in ash
+[[ -f file ]]          → use  [ -f file ]  instead
+source ./config.sh     → use  . ./config.sh  instead
+arr=(a b c)            → ash has no arrays
+echo "${var,,}"        → ash has no case conversion
+$'\n'                  → unsupported in some ash versions
 
-# ✅ POSIX 兼容写法
+# ✅ POSIX-compatible forms
 [ -f file ]
 . ./config.sh
-# 数组改用临时文件或变量拼接
+# Use a temporary file or string concatenation instead of arrays
 
-# ❌ bash here-doc 在某些 ash 版本不稳定
+# ❌ bash here-doc is unstable in some ash versions
 cat << 'EOF'
 content
 EOF
-# ✅ 更安全的写法
+# ✅ Safer form
 printf '%s\n' 'content'
 ```
 
 ---
 
-## 二、QNAP 专有命令体系
+## 2. QNAP-Specific Command System
 
-### 2.1 getcfg / setcfg（最核心）
+### 2.1 getcfg / setcfg (the most important)
 
 ```sh
-# 读取配置（格式：getcfg <Section> <Key> [-d <默认值>] -f <文件>）
-/sbin/getcfg <应用名> Install_Path -f /etc/config/qpkg.conf
+# Read configuration (format: getcfg <Section> <Key> [-d <default>] -f <file>)
+/sbin/getcfg <AppName> Install_Path -f /etc/config/qpkg.conf
 /sbin/getcfg System Model -f /etc/config/uLinux.conf
 /sbin/getcfg System Version -f /etc/config/uLinux.conf
 /sbin/getcfg System Build -f /etc/config/uLinux.conf
@@ -105,100 +105,100 @@ printf '%s\n' 'content'
 /sbin/getcfg eth0 IPAddress -f /etc/config/network.conf
 /sbin/getcfg eth0 DHCP -f /etc/config/network.conf
 
-# 查询默认共享路径名称
-/sbin/getcfg SHARE_DEF defVolMP    -f /etc/config/def_share.info   # 主卷挂载点
+# Look up default shared folder names
+/sbin/getcfg SHARE_DEF defVolMP    -f /etc/config/def_share.info   # Main volume mount point
 /sbin/getcfg SHARE_DEF defWeb      -d Qweb -f /etc/config/def_share.info
 /sbin/getcfg SHARE_DEF defDownload -d Qdownload -f /etc/config/def_share.info
 /sbin/getcfg SHARE_DEF defMultimedia -d Qmultimedia -f /etc/config/def_share.info
 
-# 检查 QPKG 是否启用
+# Check whether a QPKG is enabled
 /sbin/getcfg <AppName> Enable -u -d FALSE -f /etc/config/qpkg.conf
-# 返回 TRUE → 已启用，FALSE → 已禁用
+# Returns TRUE → enabled, FALSE → disabled
 
-# 列出所有 QPKG 名称
+# List all QPKG names
 /sbin/getcfg -f /etc/config/qpkg.conf -a | grep '^\[' | tr -d '[]'
 ```
 
-### 2.2 QPKG 路径解析（两种方式，推荐 sed 方式更健壮）
+### 2.2 Resolving a QPKG path (two ways; the sed way is more robust)
 
 ```sh
-# 方式一：getcfg（简单）
+# Way 1: getcfg (simple)
 QPKG_ROOT=$(/sbin/getcfg <AppName> Install_Path -f /etc/config/qpkg.conf)
 
-# 方式二：sed（更健壮，不依赖 getcfg 可执行路径）
+# Way 2: sed (more robust, does not depend on the getcfg executable path)
 QPKG_NAME="<AppName>"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 
-# 验证路径
-echo "路径: ${QPKG_ROOT}"
+# Verify the path
+echo "Path: ${QPKG_ROOT}"
 ls "${QPKG_ROOT}"
 
-# 读取应用启动脚本（了解应用结构）
+# Read the app's startup script (to understand the app's structure)
 ls "${QPKG_ROOT}"/*.sh 2>/dev/null
 cat "${QPKG_ROOT}"/<AppName>.sh 2>/dev/null | head -80
 ```
 
-### 2.3 服务管理
+### 2.3 Service management
 
 ```sh
-# QNAP 服务管理（标准方式）
+# QNAP service management (standard way)
 /etc/init.d/<service> start
 /etc/init.d/<service> stop
 /etc/init.d/<service> restart
 /etc/init.d/<service> status
 
-# 列出所有服务
+# List all services
 ls /etc/init.d/
 
-# 常用服务
+# Common services
 /etc/init.d/smbd        # Samba
 /etc/init.d/nfsd        # NFS
 /etc/init.d/ftpd        # FTP
 /etc/init.d/sshd        # SSH
-/etc/init.d/Qthttpd     # QTS Web 服务器（启停影响 QTS 界面！）
+/etc/init.d/Qthttpd     # QTS web server (starting/stopping it affects the QTS interface!)
 /etc/init.d/dlna        # DLNA
 ```
 
-### 2.4 系统通知（QNAP 专用）
+### 2.4 System notifications (QNAP-specific)
 
 ```sh
-# 发送系统通知（用于 QPKG 服务安装/启动提示）
+# Send a system notification (used for QPKG service install/start messages)
 /usr/local/sbin/notify send -A A039 -C C001 -M 46 -l info -t 3 \
-  "[{0}] {1} {2} 已成功安装" "qnap-agent" "Agent" "1.0"
+  "[{0}] {1} {2} installed successfully" "qnap-agent" "Agent" "1.0"
 ```
 
 ---
 
-## 三、当前 qnap-agent 路径基准
+## 3. Current qnap-agent Path Baseline
 
 ```sh
 QPKG_NAME="qnap-agent"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 ```
 
-| 路径 | 说明 |
+| Path | Description |
 |---|---|
-| `${QPKG_ROOT}/qnap-agent.sh` | 服务主脚本（start/stop/restart） |
-| `${QPKG_ROOT}/init-system.sh` | 初始化脚本 |
-| `${QPKG_ROOT}/watchdog.sh` | 看门狗进程 |
-| `${QPKG_ROOT}/update/` | 升级包目录 |
-| `${QPKG_ROOT}/backup/` | 备份目录 |
-| `${QPKG_ROOT}/run/` | PID 文件目录（如 `agent.pid`） |
-| `${QPKG_ROOT}/log/` | 日志目录 |
-| `${QPKG_ROOT}/scripts/` | 辅助脚本 |
-| `${QPKG_ROOT}/tools/` | 额外工具（jq、ffprobe、静态二进制） |
-| `${QPKG_ROOT}/workspace/` | PicoClaw 工作目录 |
-| `${QPKG_ROOT}/picoclaw` | 主程序 |
+| `${QPKG_ROOT}/qnap-agent.sh` | Main service script (start/stop/restart) |
+| `${QPKG_ROOT}/init-system.sh` | Initialization script |
+| `${QPKG_ROOT}/watchdog.sh` | Watchdog process |
+| `${QPKG_ROOT}/update/` | Upgrade package directory |
+| `${QPKG_ROOT}/backup/` | Backup directory |
+| `${QPKG_ROOT}/run/` | PID file directory (such as `agent.pid`) |
+| `${QPKG_ROOT}/log/` | Log directory |
+| `${QPKG_ROOT}/scripts/` | Helper scripts |
+| `${QPKG_ROOT}/tools/` | Extra tools (jq, ffprobe, static binaries) |
+| `${QPKG_ROOT}/workspace/` | PicoClaw working directory |
+| `${QPKG_ROOT}/picoclaw` | Main program |
 | `${QPKG_ROOT}/picoclaw-launcher` | Launcher |
-| `${QPKG_ROOT}/workspace/config.json` | 运行配置 |
-| `${QPKG_ROOT}/workspace/.security.yml` | 凭据文件 |
-| `${QPKG_ROOT}/workspace/skills/` | 技能目录 |
-| `${QPKG_ROOT}/workspace/sessions/` | 会话目录 |
-| `${QPKG_ROOT}/workspace/memory/` | 记忆目录 |
-| `${QPKG_ROOT}/workspace/state/` | 状态目录 |
-| `${QPKG_ROOT}/workspace/cron/` | 定时任务目录 |
+| `${QPKG_ROOT}/workspace/config.json` | Runtime configuration |
+| `${QPKG_ROOT}/workspace/.security.yml` | Credentials file |
+| `${QPKG_ROOT}/workspace/skills/` | Skills directory |
+| `${QPKG_ROOT}/workspace/sessions/` | Sessions directory |
+| `${QPKG_ROOT}/workspace/memory/` | Memory directory |
+| `${QPKG_ROOT}/workspace/state/` | State directory |
+| `${QPKG_ROOT}/workspace/cron/` | Scheduled tasks directory |
 
-**qnap-agent 自身服务管理（可自行执行，无需确认）：**
+**Managing the qnap-agent service itself (you may run these yourself, no confirmation needed):**
 ```sh
 ${QPKG_ROOT}/qnap-agent.sh status
 ${QPKG_ROOT}/qnap-agent.sh restart
@@ -206,115 +206,115 @@ ${QPKG_ROOT}/qnap-agent.sh restart
 
 ---
 
-## 四、系统关键路径
+## 4. Key System Paths
 
 ```text
-/share/                           共享文件夹挂载入口
-/share/CACHEDEV1_DATA/            存储池 1 数据根目录
-/share/CACHEDEV2_DATA/            存储池 2 数据根目录
-/share/CACHEDEV1_DATA/.qpkg/     所有 QPKG 应用安装目录
-/etc/config/                      QNAP 配置目录（写入需确认）
-/etc/config/qpkg.conf             QPKG 安装记录
-/etc/config/uLinux.conf           系统信息
-/etc/config/network.conf          网络配置
-/etc/config/smb.conf              Samba 配置
-/etc/config/def_share.info        默认共享路径映射
-/var/log/messages                 系统主日志
-/var/run/                         PID 文件目录
-/tmp/                             临时目录（重启后清空）
+/share/                           Entry point for shared folder mounts
+/share/CACHEDEV1_DATA/            Data root of storage pool 1
+/share/CACHEDEV2_DATA/            Data root of storage pool 2
+/share/CACHEDEV1_DATA/.qpkg/     Install directory of all QPKG apps
+/etc/config/                      QNAP configuration directory (writes need confirmation)
+/etc/config/qpkg.conf             QPKG install records
+/etc/config/uLinux.conf           System information
+/etc/config/network.conf          Network configuration
+/etc/config/smb.conf              Samba configuration
+/etc/config/def_share.info        Default shared folder path mapping
+/var/log/messages                 Main system log
+/var/run/                         PID file directory
+/tmp/                             Temporary directory (cleared on reboot)
 ```
 
 ---
 
-## 五、常用系统查询命令
+## 5. Common System Query Commands
 
 ```sh
-# 系统版本
+# System version
 cat /etc/os-release
 uname -a
 /sbin/getcfg System Model -f /etc/config/uLinux.conf
 /sbin/getcfg System Version -f /etc/config/uLinux.conf
 
-# 硬件
+# Hardware
 cat /proc/cpuinfo | grep -E 'model name|processor' | sort -u
 free -m
 cat /proc/meminfo | grep -E 'MemTotal|MemFree|Cached'
 
-# 存储
+# Storage
 df -h
 lsblk
 cat /proc/mdstat
 mount | grep share
 
-# 网络
+# Network
 ip addr show
 ip route show
 
-# 进程
+# Processes
 ps aux | head -30
 uptime
 vmstat 1 3
 
-# 日志
+# Logs
 tail -100 /var/log/messages
 dmesg | tail -30
 ```
 
 ---
 
-## 六、后台任务运行
+## 6. Running Background Tasks
 
-QTS 无 `nohup`，运行后台任务的正确方式：
+QTS has no `nohup`. The correct way to run a background task:
 
 ```sh
-# 方式一（推荐）
+# Way 1 (recommended)
 bash -c 'long_command > /tmp/output.log 2>&1' & disown
 
-# 方式二：带 PID 记录
+# Way 2: with PID recording
 bash -c 'long_command > /tmp/output.log 2>&1 & echo $! > /var/run/task.pid'
 
-# 查看后台任务
+# View background jobs
 jobs
 ps aux | grep long_command
 ```
 
 ---
 
-## 七、额外工具安装（只能用静态二进制）
+## 7. Installing Extra Tools (Static Binaries Only)
 
 ```sh
 TOOLS_DIR="${QPKG_ROOT}/tools"
 mkdir -p "${TOOLS_DIR}"
 
-# 示例：jq（JSON 处理工具）
-# 检查架构
+# Example: jq (JSON processing tool)
+# Check the architecture
 uname -m   # x86_64 / aarch64 / armv7l
 
-# x86_64 静态 jq （实际已内置jq命令）
+# x86_64 static jq (the jq command is actually already built in)
 curl -L "https://github.com/jqlang/jq/releases/latest/download/jq-linux-amd64" \
   -o "${TOOLS_DIR}/jq"
 chmod +x "${TOOLS_DIR}/jq"
 
-# 使用
+# Usage
 "${TOOLS_DIR}/jq" '.key' data.json
 PATH="${TOOLS_DIR}:${PATH}" jq '.key' data.json
 
-# 禁止：不使用 apt/yum/opkg/pip 安装任何工具
+# Forbidden: do not install any tool with apt/yum/opkg/pip
 ```
 
 ---
 
-## 八、Entware 说明（了解，不主动推荐）
+## 8. About Entware (For Awareness, Not Proactively Recommended)
 
-Entware 是 QNAP 上的第三方包管理器（通过 QPKG 安装），安装后可以用 `opkg install` 安装 Linux 工具。
+Entware is a third-party package manager on QNAP (installed as a QPKG). Once installed, you can use `opkg install` to install Linux tools.
 
-**了解但限制使用：**
-- Entware 安装后 `opkg` 命令可用，但仅建议在充分了解风险的情况下使用
-- `opkg install` 安装的包与 QTS 系统隔离，安装到 `/opt/`，一般不影响系统稳定性
-- **不用于 qnap-agent 自身的依赖**（qnap-agent 使用 tools/ 目录中的静态二进制）
+**Know about it, but restrict its use:**
+- After Entware is installed the `opkg` command works, but only use it when you fully understand the risks
+- Packages installed by `opkg install` are isolated from the QTS system and installed under `/opt/`, which generally does not affect system stability
+- **Do not use it for qnap-agent's own dependencies** (qnap-agent uses static binaries in the tools/ directory)
 
 ```sh
-# 检查 Entware 是否安装
+# Check whether Entware is installed
 ls /opt/bin/opkg 2>/dev/null
 QPKG_ROOT=$(/sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 echo "Entware: ${QPKG_ROOT}"
@@ -322,80 +322,80 @@ echo "Entware: ${QPKG_ROOT}"
 
 ---
 
-## 九、日志查看
+## 9. Viewing Logs
 
 ```sh
-# 系统日志
+# System logs
 tail -100 /var/log/messages
 grep -iE 'error|fail|warn|critical' /var/log/messages | tail -50
 dmesg | grep -iE 'error|fail|I/O' | tail -20
 
-# qnap-agent 日志
+# qnap-agent logs
 tail -50 "${QPKG_ROOT}/log/watchdog.log" 2>/dev/null
 tail -50 "${QPKG_ROOT}/log/qnap-agent.log" 2>/dev/null
 cat /var/log/qnap-agent-init.log 2>/dev/null | head -100
 
-# QPKG 安装日志
+# QPKG install logs
 cat /var/log/qpkg*.log 2>/dev/null | tail -50
 ```
 
 ---
 
-## 十、crontab 持久化（QTS 特有规则）
-# 一般不建议使用此功能，尽量用agent自带的cron工具
+## 10. crontab Persistence (QTS-Specific Rules)
+# Using this is generally not recommended; prefer the agent's built-in cron tool
 
 ```sh
-# 正确的写入方式（持久化）
+# Correct way to write (persistent)
 echo "0 2 * * * ${QPKG_ROOT}/scripts/daily_task.sh" >> /etc/config/crontab
 
-# 激活（必须，否则 cron 守护进程不读新配置）
+# Activate (required, otherwise the cron daemon does not read the new configuration)
 crontab /etc/config/crontab
 /etc/init.d/crond.sh restart
 
-# 错误的写入方式（重启后失效）
-# crontab -e   ← 某些 QTS 版本写入的是内存，重启丢失
+# Wrong way to write (lost after reboot)
+# crontab -e   ← on some QTS versions this writes to memory and is lost on reboot
 
-# 验证生效
+# Verify it took effect
 crontab -l | grep task
 ```
 
 ---
 
-## 十一、禁止事项
+## 11. Prohibited Actions
 
-- **禁止安装系统包**（apt/yum/opkg/pip/npm/gem）
-- **禁止修改系统用户**（passwd/useradd/usermod）
-- **禁止清空防火墙**（iptables -F）
-- **禁止在 /bin、/sbin、/usr 等系统目录写入文件**
-- **不要把 QTS 当 Ubuntu/Debian/CentOS 操作**
-- **脚本一律使用 POSIX sh 语法**（兼容 BusyBox ash）
-- **不要在 RAM disk 位置存放重要数据**（/root、/tmp、/var 非配置部分）
+- **Never install system packages** (apt/yum/opkg/pip/npm/gem)
+- **Never modify system users** (passwd/useradd/usermod)
+- **Never flush the firewall** (iptables -F)
+- **Never write files in system directories such as /bin, /sbin, /usr**
+- **Do not operate QTS as if it were Ubuntu/Debian/CentOS**
+- **Always write scripts in POSIX sh syntax** (compatible with BusyBox ash)
+- **Do not store important data in RAM disk locations** (/root, /tmp, the non-configuration parts of /var)
 
 ---
 
-## 十一、QPKG 命令行安装方式
+## 11. Installing a QPKG from the Command Line
 
-当需要安装未在 App Center 上架的 QPKG 时，可通过命令行安装：
+When you need to install a QPKG that is not listed in the App Center, you can install it from the command line:
 
 ```sh
-# 方法一：直接执行 .qpkg 文件（推荐）
+# Method 1: run the .qpkg file directly (recommended)
 sh /share/Public/PackageName_1.0.0_x86_64.qpkg
 
-# 安装成功标志（日志末尾显示）：
+# Success marker (shown at the end of the log):
 # [App Center] Installed <PackageName> 1.0.0 in /share/CACHEDEV1_DATA/.qpkg/<PackageName>
 
-# 方法二：通过系统安装器（另一种方式）
+# Method 2: through the system installer (alternative)
 /usr/sbin/qpkg_cli --install /share/Public/PackageName.qpkg
 
-# 安装完成后清理安装包
+# Clean up the installer after installation
 rm -f /share/Public/PackageName.qpkg
 ```
 
-**安装前提条件：**
-- App Center → 设置（齿轮图标）→ 允许安装未经数字签名的应用
-- 安装包必须在 `/share/` 目录下（RAM disk 外），否则重启后找不到文件
+**Prerequisites:**
+- App Center → Settings (gear icon) → allow installing apps without a digital signature
+- The installer must be under `/share/` (outside the RAM disk), otherwise the file cannot be found after a reboot
 
-**查看安装结果：**
+**Check the installation result:**
 ```sh
 /sbin/getcfg <PackageName> Install_Path -f /etc/config/qpkg.conf
 /sbin/getcfg <PackageName> Enable -f /etc/config/qpkg.conf
@@ -403,37 +403,37 @@ rm -f /share/Public/PackageName.qpkg
 
 ---
 
-## 十二、Apache Web 服务器（QTS 内置）配置
+## 12. Apache Web Server (Built into QTS) Configuration
 
-QTS 内置 Apache Web 服务器（通过"Web 服务器"功能启用），可托管 Web 应用。
+QTS has a built-in Apache web server (enabled through the "Web Server" feature) that can host web apps.
 
-### 12.1 关键路径
+### 12.1 Key paths
 
 ```sh
-# 虚拟主机用户配置文件（通过 GUI 添加 vhost 后自动生成）
+# Virtual host user configuration file (generated automatically after adding a vhost in the GUI)
 cat /etc/config/apache/extra/httpd-vhosts-user.conf
 
-# Web 根目录
+# Web root directory
 ls /share/Web/
 
-# 重载 Web 服务器配置（修改 vhost 后执行）
+# Reload the web server configuration (run after changing a vhost)
 /etc/init.d/Qthttpd.sh reload
 
-# 重启 Web 服务器
+# Restart the web server
 /etc/init.d/Qthttpd.sh restart
 ```
 
-### 12.2 vhost 配置结构
+### 12.2 vhost configuration structure
 
 ```text
-控制台 → 应用程序 → Web 服务器 → 虚拟主机 → 新建虚拟主机：
-- 主机名：blog.nas.local
-- 目录：/share/Web/myapp
-- 协议：HTTP / HTTPS
-- 端口：80 / 443
+Control Panel → Applications → Web Server → Virtual Host → Create Virtual Host:
+- Hostname: blog.nas.local
+- Directory: /share/Web/myapp
+- Protocol: HTTP / HTTPS
+- Port: 80 / 443
 ```
 
-GUI 操作后配置写入 `/etc/config/apache/extra/httpd-vhosts-user.conf`，内容示例：
+After the GUI operation, the configuration is written to `/etc/config/apache/extra/httpd-vhosts-user.conf`. Example content:
 
 ```apache
 <VirtualHost *:80>
@@ -447,13 +447,13 @@ GUI 操作后配置写入 `/etc/config/apache/extra/httpd-vhosts-user.conf`，�
 </VirtualHost>
 ```
 
-### 12.3 Let's Encrypt SSL 证书
+### 12.3 Let's Encrypt SSL certificate
 
 ```text
-控制台 → 安全 → SSL 证书与私钥 → 从 Let's Encrypt 获取证书
-（需要：已有有效域名 + 该域名指向 NAS 公网 IP）
+Control Panel → Security → SSL Certificate & Private Key → Get certificate from Let's Encrypt
+(Requires: a valid domain name already in place + the domain pointing to the NAS's public IP)
 
-配合 myQNAPcloud 的 DDNS 功能可以自动更新 IP。
+Combined with myQNAPcloud's DDNS feature, the IP can be updated automatically.
 ```
 
-**注意：** 修改 vhost 配置文件属于灰区操作，建议通过 GUI 操作，修改后须执行 `Qthttpd.sh reload`。
+**Note:** Modifying the vhost configuration file is a gray-area operation. Prefer doing it through the GUI, and run `Qthttpd.sh reload` after any change.

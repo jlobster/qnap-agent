@@ -1,66 +1,66 @@
-# File Station 参考手册 03 — 网络回收站（安全删除核心）
+# File Station Reference 03 — Network Recycle Bin (Core of Safe Delete)
 
-> ⚠️ **这是 picoclaw Agent 最重要的参考文档**  
-> SSH/命令行删除文件 = 永久丢失，无法恢复  
-> 通过 HTTP API（`force=0`）删除文件 = 进入回收站，可恢复  
-> 本文档涵盖回收站的完整 API 操作。
+> ⚠️ **This is the most important reference document for the picoclaw Agent**  
+> Deleting files over SSH/command line = permanent loss, unrecoverable  
+> Deleting files through the HTTP API (`force=0`) = goes into the Recycle Bin, recoverable  
+> This document covers the complete Recycle Bin API operations.
 
 ---
 
-## 回收站工作原理
+## How the Recycle Bin Works
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│                      文件删除决策树                           │
+│                  File deletion decision tree                │
 │                                                             │
-│  picoclaw 发起删除请求                                        │
+│  picoclaw issues a delete request                           │
 │          │                                                  │
 │          ▼                                                  │
-│   force=0 (默认) ─────────────────┐                         │
+│   force=0 (default) ──────────────┐                         │
 │          │                       │                         │
 │          ▼                       │                         │
-│   回收站是否已启用？               │ force=1                 │
-│    ├── 是 → 移入 .recycle/  ✅    │ ⚠️ 永久删除，禁止！      │
-│    └── 否 → 直接删除！  ⚠️        └──────────────────────   │
+│   Is the Recycle Bin enabled?    │ force=1                 │
+│    ├── Yes → moved to .recycle/ ✅│ ⚠️ Permanent delete, forbidden! │
+│    └── No → deleted directly! ⚠️  └──────────────────────   │
 │                                                             │
-│  回收站路径：每个共享文件夹下的 .recycle/ 隐藏文件夹           │
-│  例：/share/homes/admin/.recycle/                           │
+│  Recycle Bin path: the hidden .recycle/ folder in each shared folder │
+│  Example: /share/homes/admin/.recycle/                      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 前置条件：确认并启用回收站
+## Prerequisite: Confirm and Enable the Recycle Bin
 
-在使用回收站 API 之前，必须先在 NAS 的 File Station 设置中启用每个共享文件夹的"网络回收站"。  
-也可通过 API 查询状态（见下方"获取回收站状态"）。
+Before using the Recycle Bin API, you must first enable the "Network Recycle Bin" for each shared folder in the NAS File Station settings.  
+You can also query the status through the API (see "Get Recycle Bin status" below).
 
 ---
 
-## 1. 获取回收站文件树（get_tree + recycle_root）
+## 1. Get the Recycle Bin File Tree (get_tree + recycle_root)
 
-> 列出所有共享文件夹中的回收站内容。
+> List the Recycle Bin contents in all shared folders.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_tree
   &sid=${sid}
-  &node=recycle_root          # 固定值，指定回收站根节点
+  &node=recycle_root          # Fixed value, specifies the Recycle Bin root node
   &is_iso=0
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
   "datas": [
     {
-      "text": "homes",             // 共享文件夹名
+      "text": "homes",             // Shared folder name
       "id": "/share/homes",
       "recycle_path": "/share/homes/.recycle",
       "has_child": true,
-      "file_count": 12,            // 回收站内文件数量
-      "size": 10485760             // 回收站总占用字节
+      "file_count": 12,            // Number of files in the Recycle Bin
+      "size": 10485760             // Total bytes used by the Recycle Bin
     },
     {
       "text": "Public",
@@ -76,36 +76,36 @@ GET ?func=get_tree
 
 ---
 
-## 2. 浏览回收站内容（get_list）
+## 2. Browse Recycle Bin Contents (get_list)
 
-> 列出某个共享文件夹回收站中的具体文件。
+> List the specific files in the Recycle Bin of a shared folder.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_list
   &sid=${sid}
   &is_iso=0
   &node=share
-  &dir=/share/homes/.recycle    # 回收站路径
-  &limit=${每页数量，默认100}
-  &start=${起始偏移，默认0}
-  &sort=filename                # 排序字段：filename/mt/filesize/ftype
+  &dir=/share/homes/.recycle    # Recycle Bin path
+  &limit=${items per page, default 100}
+  &start=${start offset, default 0}
+  &sort=filename                # Sort field: filename/mt/filesize/ftype
   &order=ASC                    # ASC / DESC
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
   "total": 5,
   "datas": [
     {
-      "filename": "旧文档.docx",
+      "filename": "old-document.docx",
       "ftype": "file",
       "filesize": 51200,
       "mt": 1700000000,
-      "path": "/share/homes/.recycle/旧文档.docx",
-      "original_path": "/share/homes/admin/旧文档.docx"  // 原始位置（部分版本支持）
+      "path": "/share/homes/.recycle/old-document.docx",
+      "original_path": "/share/homes/admin/old-document.docx"  // Original location (supported in some versions)
     }
   ]
 }
@@ -113,19 +113,19 @@ GET ?func=get_list
 
 ---
 
-## 3. 从回收站恢复文件（recycle_bin_recovery）
+## 3. Restore Files from the Recycle Bin (recycle_bin_recovery)
 
-> 将回收站中的文件/文件夹恢复到指定位置。
+> Restore files/folders in the Recycle Bin to a specified location.
 
-### 请求
+### Request
 ```bash
 GET ?func=recycle_bin_recovery
   &sid=${sid}
-  &path=${回收站中的文件路径}      # 例：/share/homes/.recycle/旧文档.docx
-  &dest_path=${恢复目标路径}       # 例：/share/homes/admin（不含文件名）
+  &path=${file path in the Recycle Bin}      # Example: /share/homes/.recycle/old-document.docx
+  &dest_path=${restore destination path}       # Example: /share/homes/admin (without the file name)
 ```
 
-### 批量恢复（多个文件）
+### Batch restore (multiple files)
 ```bash
 GET ?func=recycle_bin_recovery
   &sid=${sid}
@@ -135,7 +135,7 @@ GET ?func=recycle_bin_recovery
   &dest_path=/share/homes/admin
 ```
 
-### 返回（异步）
+### Response (asynchronous)
 ```json
 {
   "status": 1,
@@ -143,14 +143,14 @@ GET ?func=recycle_bin_recovery
 }
 ```
 
-### 查询恢复进度
+### Query restore progress
 ```bash
 GET ?func=get_recycle_bin_recovery_status
   &sid=${sid}
   &pid=${pid}
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
@@ -167,7 +167,7 @@ GET ?func=get_recycle_bin_recovery_status
 
 ---
 
-## 4. 取消恢复操作（cancel_recycle_bin_recovery）
+## 4. Cancel a Restore Operation (cancel_recycle_bin_recovery)
 
 ```bash
 GET ?func=cancel_recycle_bin_recovery
@@ -175,25 +175,25 @@ GET ?func=cancel_recycle_bin_recovery
   &pid=${pid}
 ```
 
-**返回**
+**Response**
 ```json
 { "status": 1 }
 ```
 
 ---
 
-## 5. 清理单个共享文件夹的回收站（clean_recyclebin）
+## 5. Clean the Recycle Bin of a Single Shared Folder (clean_recyclebin)
 
-> 清空指定共享文件夹的回收站内容。执行后**不可恢复**，请谨慎使用。
+> Empty the Recycle Bin contents of the specified shared folder. This is **unrecoverable** once executed, so use it with caution.
 
-### 请求
+### Request
 ```bash
 GET ?func=clean_recyclebin
   &sid=${sid}
-  &path=${共享文件夹路径}          # 例：/share/homes（不是 .recycle 路径）
+  &path=${shared folder path}          # Example: /share/homes (not the .recycle path)
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -206,17 +206,17 @@ GET ?func=clean_recyclebin
 
 ---
 
-## 6. 清空所有回收站（empty_all_recyclebin）
+## 6. Empty All Recycle Bins (empty_all_recyclebin)
 
-> QTS 4.4.1+ 支持。一次性清空所有共享文件夹的回收站。
+> Supported in QTS 4.4.1+. Empties the Recycle Bins of all shared folders at once.
 
-### 请求
+### Request
 ```bash
 GET ?func=empty_all_recyclebin
   &sid=${sid}
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -229,18 +229,18 @@ GET ?func=empty_all_recyclebin
 
 ---
 
-## 7. 获取回收站状态（get_recyclebin_status）
+## 7. Get Recycle Bin Status (get_recyclebin_status)
 
-> 查询各共享文件夹的回收站启用情况与占用统计。
+> Query the Recycle Bin enabled state and usage statistics of each shared folder.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_recyclebin_status
   &sid=${sid}
-  &path=${共享文件夹路径}          # 可选，不传则返回所有
+  &path=${shared folder path}          # Optional, returns all if omitted
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -248,11 +248,11 @@ GET ?func=get_recyclebin_status
     {
       "share": "homes",
       "path": "/share/homes",
-      "enabled": 1,             // ⚠️ 1=启用；0=未启用（未启用时删除=永久丢失）
-      "size": 10485760,         // 当前回收站占用字节
+      "enabled": 1,             // ⚠️ 1=enabled; 0=not enabled (when not enabled, delete = permanent loss)
+      "size": 10485760,         // Bytes currently used by the Recycle Bin
       "file_count": 12,
-      "auto_clean": 1,          // 是否自动清理（超过设定天数自动删除）
-      "auto_clean_days": 30     // 自动清理天数
+      "auto_clean": 1,          // Whether auto-clean is on (automatically deleted after the set number of days)
+      "auto_clean_days": 30     // Number of days for auto-clean
     }
   ]
 }
@@ -260,7 +260,7 @@ GET ?func=get_recyclebin_status
 
 ---
 
-## 8. picoclaw 完整安全删除实现
+## 8. Complete picoclaw Safe Delete Implementation
 
 ```python
 import requests
@@ -268,7 +268,7 @@ import time
 from xml.etree import ElementTree as ET
 
 class QNAPSafeFileManager:
-    """picoclaw 安全文件管理器 — 确保删除操作走回收站"""
+    """picoclaw safe file manager — ensures delete operations go through the Recycle Bin"""
     
     def __init__(self, host, sid, port=8080):
         self.base_url = f"http://{host}:{port}/cgi-bin/filemanager/utilRequest.cgi"
@@ -280,7 +280,7 @@ class QNAPSafeFileManager:
         return resp.json()
     
     def check_recycle_bin_enabled(self, share_path: str) -> bool:
-        """在删除前检查该共享文件夹的回收站是否已启用"""
+        """Before deleting, check whether the Recycle Bin is enabled for this shared folder"""
         result = self._get({'func': 'get_recyclebin_status', 'path': share_path})
         if result.get('status') != 1:
             return False
@@ -291,19 +291,19 @@ class QNAPSafeFileManager:
     
     def safe_delete(self, paths: list, force_if_no_recycle=False) -> dict:
         """
-        安全删除文件/文件夹。
+        Safely delete files/folders.
         
         Args:
-            paths: 要删除的完整路径列表
-            force_if_no_recycle: 回收站未启用时是否继续（False=拒绝执行，True=仍然删除）
+            paths: list of full paths to delete
+            force_if_no_recycle: whether to continue when the Recycle Bin is not enabled (False=refuse to run, True=delete anyway)
         
         Returns:
             {'success': bool, 'pid': str, 'warning': str}
         """
         if not paths:
-            return {'success': False, 'error': '路径列表为空'}
+            return {'success': False, 'error': 'Path list is empty'}
         
-        # 检查回收站状态
+        # Check the Recycle Bin status
         share_path = '/' + '/'.join(paths[0].strip('/').split('/')[:2])
         recycle_enabled = self.check_recycle_bin_enabled(share_path)
         
@@ -311,19 +311,19 @@ class QNAPSafeFileManager:
             if not force_if_no_recycle:
                 return {
                     'success': False,
-                    'error': f'⚠️ 回收站未启用于 {share_path}，操作已中止。请先在 File Station 中启用网络回收站。',
+                    'error': f'⚠️ Recycle Bin is not enabled for {share_path}, operation aborted. Enable the network Recycle Bin in File Station first.',
                     'recycle_bin_enabled': False
                 }
             else:
-                warning = f'⚠️ 警告：{share_path} 回收站未启用，文件将被永久删除！'
+                warning = f'⚠️ Warning: the Recycle Bin is not enabled for {share_path}, files will be permanently deleted!'
         else:
             warning = None
         
-        # 构造删除请求（force=0，确保走回收站）
+        # Build the delete request (force=0, ensures it goes through the Recycle Bin)
         params = {
             'func': 'delete',
             'total': len(paths),
-            'force': 0,          # ⚠️ 永远是 0
+            'force': 0,          # ⚠️ Always 0
         }
         for i, path in enumerate(paths):
             params[f'path{i}'] = path
@@ -331,7 +331,7 @@ class QNAPSafeFileManager:
         result = self._get(params)
         
         if result.get('status') != 1:
-            return {'success': False, 'error': result.get('error_code', '未知错误')}
+            return {'success': False, 'error': result.get('error_code', 'Unknown error')}
         
         pid = result.get('pid')
         return {
@@ -339,11 +339,11 @@ class QNAPSafeFileManager:
             'pid': pid,
             'warning': warning,
             'recycle_bin_enabled': recycle_enabled,
-            'message': f'文件已移入回收站（pid={pid}）' if recycle_enabled else f'文件已删除（无回收站保护）',
+            'message': f'Files moved to the Recycle Bin (pid={pid})' if recycle_enabled else f'Files deleted (no Recycle Bin protection)',
         }
     
     def wait_for_delete(self, pid: str, timeout=60) -> dict:
-        """等待删除任务完成"""
+        """Wait for the delete task to finish"""
         start = time.time()
         while time.time() - start < timeout:
             result = self._get({'func': 'get_del_status', 'pid': pid})
@@ -352,12 +352,12 @@ class QNAPSafeFileManager:
                 if data.get('status') == 'finish':
                     return {'done': True, 'error_files': data.get('error_files', [])}
                 elif data.get('status') == 'error':
-                    return {'done': False, 'error': '删除任务失败'}
+                    return {'done': False, 'error': 'Delete task failed'}
             time.sleep(1)
-        return {'done': False, 'error': '超时'}
+        return {'done': False, 'error': 'Timed out'}
     
     def recover_from_recycle(self, recycle_path: str, dest_path: str) -> dict:
-        """从回收站恢复文件"""
+        """Restore files from the Recycle Bin"""
         result = self._get({
             'func': 'recycle_bin_recovery',
             'path': recycle_path,
@@ -366,7 +366,7 @@ class QNAPSafeFileManager:
         return result
     
     def list_recycle_bin(self, share_path: str) -> list:
-        """列出指定共享文件夹回收站中的内容"""
+        """List the contents of the Recycle Bin of the specified shared folder"""
         recycle_path = share_path.rstrip('/') + '/.recycle'
         result = self._get({
             'func': 'get_list',
@@ -377,49 +377,49 @@ class QNAPSafeFileManager:
         return result.get('datas', [])
 
 
-# ===================== 使用示例 =====================
+# ===================== Usage example =====================
 
 if __name__ == '__main__':
     manager = QNAPSafeFileManager('192.168.1.100', 'my_sid_token')
     
-    # ✅ 安全删除（走回收站）
+    # ✅ Safe delete (goes through the Recycle Bin)
     result = manager.safe_delete([
-        '/share/homes/admin/旧文件.txt',
-        '/share/homes/admin/临时目录/',
+        '/share/homes/admin/old-file.txt',
+        '/share/homes/admin/temp-dir/',
     ])
     print(result)
-    # {'success': True, 'pid': '55002', 'message': '文件已移入回收站（pid=55002）'}
+    # {'success': True, 'pid': '55002', 'message': 'Files moved to the Recycle Bin (pid=55002)'}
     
-    # 如果回收站未启用，会直接拒绝：
-    # {'success': False, 'error': '⚠️ 回收站未启用于 /share/homes，操作已中止。'}
+    # If the Recycle Bin is not enabled, it is refused outright:
+    # {'success': False, 'error': '⚠️ Recycle Bin is not enabled for /share/homes, operation aborted.'}
     
-    # 等待完成
+    # Wait for completion
     if result['success']:
         done = manager.wait_for_delete(result['pid'])
         print(done)
     
-    # 列出回收站
+    # List the Recycle Bin
     items = manager.list_recycle_bin('/share/homes')
     for item in items:
-        print(f"  回收站: {item['filename']} ({item['filesize']} bytes)")
+        print(f"  Recycle Bin: {item['filename']} ({item['filesize']} bytes)")
     
-    # 从回收站恢复
+    # Restore from the Recycle Bin
     recover_result = manager.recover_from_recycle(
-        '/share/homes/.recycle/旧文件.txt',
-        '/share/homes/admin/已恢复/'
+        '/share/homes/.recycle/old-file.txt',
+        '/share/homes/admin/restored/'
     )
     print(recover_result)
 ```
 
 ---
 
-## 9. 注意事项与最佳实践
+## 9. Notes and Best Practices
 
-| 场景 | 推荐做法 |
+| Scenario | Recommended practice |
 |------|---------|
-| picoclaw 删除任何文件 | 永远使用 `force=0` + 检查回收站状态 |
-| 回收站未启用 | 中止操作，提示用户先在 File Station → 设置 → 网络回收站中启用 |
-| 定期维护 | 可设置自动清理（30天），避免回收站占满磁盘 |
-| 大量文件删除 | 使用批量 `path0...pathN`，一次请求，减少 API 调用次数 |
-| SSH/Terminal 误删 | 立即停止操作，检查 .recycle 目录（`ls /share/homes/.recycle/`），用 API 恢复 |
-| 跨共享文件夹删除 | 每个共享文件夹需单独检查回收站启用状态 |
+| picoclaw deletes any file | Always use `force=0` + check the Recycle Bin status |
+| Recycle Bin not enabled | Abort the operation and tell the user to first enable it under File Station → Settings → Network Recycle Bin |
+| Regular maintenance | You can set auto-clean (30 days) to keep the Recycle Bin from filling the disk |
+| Deleting many files | Use batch `path0...pathN`, one request, to reduce the number of API calls |
+| Accidental delete via SSH/Terminal | Stop immediately, check the .recycle directory (`ls /share/homes/.recycle/`), and restore with the API |
+| Deleting across shared folders | Check the Recycle Bin enabled state separately for each shared folder |

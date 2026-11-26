@@ -1,115 +1,115 @@
 ---
 name: qnap-skills
-description: "QNAP 技能包总目录。包含所有 QNAP 相关技能的完整索引：系统知识库（qnap-knowledge）、HTTP API 认证（qnap-auth）、File Station API（qnap-filestation）。"
+description: "Master directory of QNAP skill packages. Contains the complete index of all QNAP-related skills: the system knowledge base (qnap-knowledge), HTTP API authentication (qnap-auth), and the File Station API (qnap-filestation)."
 ---
 
-# QNAP 技能包总目录
+# Master Directory of QNAP Skill Packages
 
-> 本文件是所有 QNAP 相关技能的主索引。
-> 即使此文件从 Agent 技能列表中被删除，实际技能文件仍保留在对应目录中。
-> 在 AGENT.md 中已内嵌精简版索引，确保技能始终可用。
+> This file is the main index of all QNAP-related skills.
+> Even if this file is removed from the Agent's skill list, the actual skill files remain in their corresponding directories.
+> A condensed version of the index is embedded in AGENT.md, to ensure the skills are always available.
 
 ---
 
-## 技能分类总览
+## Skill Category Overview
 
-### 一、QNAP 系统知识库（qnap-knowledge）
+### 1. QNAP System Knowledge Base (qnap-knowledge)
 
-> 纯知识类技能，不涉及 HTTP API 调用。适用于所有 Agent 在 QNAP QTS 环境下执行系统操作。
+> Pure knowledge skills, with no HTTP API calls involved. Applicable to all Agents performing system operations in the QNAP QTS environment.
 
-| 技能文件 | 描述 |
+| Skill file | Description |
 |---|---|
-| `skills/qnap-knowledge/Readme.md` | 知识库入口索引 |
-| `skills/qnap-knowledge/qnap-system-skill.md` | QTS 系统架构、命令差异、QPKG 管理 |
-| `skills/qnap-knowledge/qnap-quirks-skill.md` | RAM disk 陷阱、重启后失效、crontab 持久化 |
-| `skills/qnap-knowledge/qnap-storage-skill.md` | 存储架构、空间分析、共享文件夹 |
-| `skills/qnap-knowledge/qnap-raid-skill.md` | RAID 状态、降级恢复、磁盘更换 |
-| `skills/qnap-knowledge/qnap-snapshot-recovery-skill.md` | 快照恢复实战、只读存储池修复、跨存储池迁移 |
-| `skills/qnap-knowledge/qnap-network-skill.md` | 网络配置、SMB/NFS、远程访问 |
-| `skills/qnap-knowledge/qnap-docker-skill.md` | Docker、Container Station、Compose |
-| `skills/qnap-knowledge/qnap-media-skill.md` | ffmpeg、媒体文件分析、媒体服务 |
-| `skills/qnap-knowledge/qnap-application-skill.md` | QuMagie、Video Station、QVR、虚拟化 |
-| `skills/qnap-knowledge/qnap-backup-skill.md` | HBS3、快照、3-2-1 备份策略 |
-| `skills/qnap-knowledge/qnap-security-skill.md` | 安全加固、勒索病毒应急 |
-| `skills/qnap-knowledge/qnap-performance-skill.md` | SMB 性能优化、iSCSI、Qtier |
-| `skills/qnap-knowledge/qnap-firmware-skill.md` | 固件升级、版本管理 |
-| `skills/qnap-knowledge/qnap-ssl-skill.md` | QTS SSL/TLS 证书生成、管理指南 |
-| `skills/qnap-knowledge/qnap-plugins-skill.md` | ZeroTier、OpenList、NPS、GoCron |
-| `skills/qnap-knowledge/qnap-forbidden-skill.md` | 禁止操作与安全红线 |
-| `skills/qnap-knowledge/qnap-cli-reference-skill.md` | 命令速查参考 |
-| `skills/qnap-knowledge/qnap-shares-skill.md` | 共享文件夹、SMB、NFS、FTP |
-| `skills/qnap-knowledge/qnap-qnap-entware.md` | Entware 包管理器 |
-| `skills/qnap-knowledge/qnap-troubleshooting-skill.md` | 常见故障诊断与排查 |
-| `skills/qnap-knowledge/qnap-learning-skill.md` | 新知识沉淀整理规范 |
+| `skills/qnap-knowledge/Readme.md` | Knowledge base entry index |
+| `skills/qnap-knowledge/qnap-system-skill.md` | QTS system architecture, command differences, QPKG management |
+| `skills/qnap-knowledge/qnap-quirks-skill.md` | RAM disk pitfalls, settings lost after reboot, crontab persistence |
+| `skills/qnap-knowledge/qnap-storage-skill.md` | Storage architecture, space analysis, shared folders |
+| `skills/qnap-knowledge/qnap-raid-skill.md` | RAID status, degraded-state recovery, disk replacement |
+| `skills/qnap-knowledge/qnap-snapshot-recovery-skill.md` | Hands-on snapshot recovery, read-only storage pool repair, cross-storage-pool migration |
+| `skills/qnap-knowledge/qnap-network-skill.md` | Network configuration, SMB/NFS, remote access |
+| `skills/qnap-knowledge/qnap-docker-skill.md` | Docker, Container Station, Compose |
+| `skills/qnap-knowledge/qnap-media-skill.md` | ffmpeg, media file analysis, media services |
+| `skills/qnap-knowledge/qnap-application-skill.md` | QuMagie, Video Station, QVR, virtualization |
+| `skills/qnap-knowledge/qnap-backup-skill.md` | HBS3, snapshots, the 3-2-1 backup strategy |
+| `skills/qnap-knowledge/qnap-security-skill.md` | Security hardening, ransomware emergency response |
+| `skills/qnap-knowledge/qnap-performance-skill.md` | SMB performance tuning, iSCSI, Qtier |
+| `skills/qnap-knowledge/qnap-firmware-skill.md` | Firmware upgrades, version management |
+| `skills/qnap-knowledge/qnap-ssl-skill.md` | QTS SSL/TLS certificate generation and management guide |
+| `skills/qnap-knowledge/qnap-plugins-skill.md` | ZeroTier, OpenList, NPS, GoCron |
+| `skills/qnap-knowledge/qnap-forbidden-skill.md` | Prohibited operations and safety red lines |
+| `skills/qnap-knowledge/qnap-cli-reference-skill.md` | Command quick reference |
+| `skills/qnap-knowledge/qnap-shares-skill.md` | Shared folders, SMB, NFS, FTP |
+| `skills/qnap-knowledge/qnap-qnap-entware.md` | Entware package manager |
+| `skills/qnap-knowledge/qnap-troubleshooting-skill.md` | Common fault diagnosis and troubleshooting |
+| `skills/qnap-knowledge/qnap-learning-skill.md` | Rules for capturing and organizing new knowledge |
 
 ---
 
-### 二、QNAP HTTP API 认证（qnap-auth）
+### 2. QNAP HTTP API Authentication (qnap-auth)
 
-> HTTP API 类技能，通过网络 API 与 QNAP NAS 交互。需要先获取 sid 会话令牌。
+> An HTTP API skill that interacts with the QNAP NAS through the network API. You must first obtain an sid session token.
 
-| 技能文件 | 描述 |
+| Skill file | Description |
 |---|---|
-| `skills/qnap-auth/SKILL.md` | QTS HTTP API 认证（密码/qtoken/2SV 登录、sid 管理） |
+| `skills/qnap-auth/SKILL.md` | QTS HTTP API authentication (password/qtoken/2SV login, sid management) |
 
-**来源：** QNAP 官方白皮书 QTS HTTP API – Authentication v5.1.0
+**Source:** QNAP official whitepaper QTS HTTP API – Authentication v5.1.0
 
-**重要提示（密码编码）：**
+**Important note (password encoding):**
 ```python
-# 正确：UTF-16-LE 再 Base64
+# Correct: UTF-16-LE, then Base64
 base64.b64encode(password.encode('utf-16-le'))
-# 错误（对非 ASCII 密码会失败）：
+# Wrong (fails for non-ASCII passwords):
 base64.b64encode(password.encode('utf-8'))
 ```
 
 ---
 
-### 三、QNAP File Station API（qnap-filestation）
+### 3. QNAP File Station API (qnap-filestation)
 
-> HTTP API 类技能，通过 File Station HTTP API 操作 QNAP 上的文件。前置依赖：qnap-auth。
+> An HTTP API skill that operates on files on the QNAP through the File Station HTTP API. Prerequisite: qnap-auth.
 
-| 技能文件 | 描述 |
+| Skill file | Description |
 |---|---|
-| `skills/qnap-filestation/SKILL.md` | File Station API 总览、快速索引 |
-| `skills/qnap-filestation/references/qnap-basic-operations-skill.md` | 创建/重命名/复制/移动/删除 |
-| `skills/qnap-filestation/references/qnap-upload-download-skill.md` | 上传/下载/断点续传/缩略图 |
-| `skills/qnap-filestation/references/qnap-recycle-bin-skill.md` | 安全删除、回收站恢复（⚠️ 核心安全机制） |
-| `skills/qnap-filestation/references/qnap-file-list-skill.md` | 文件树/列表/搜索 |
-| `skills/qnap-filestation/references/qnap-acl-permissions-skill.md` | 权限读取与设置 |
-| `skills/qnap-filestation/references/qnap-share-links-skill.md` | 共享链接创建与管理 |
-| `skills/qnap-filestation/references/qnap-search-compress-skill.md` | 搜索/ISO挂载/压缩解压 |
-| `skills/qnap-filestation/references/qnap-media-dlna-skill.md` | 媒体转码、DLNA |
-| `skills/qnap-filestation/references/qnap-storage-info-skill.md` | 存储容量、主机名 |
-| `skills/qnap-filestation/references/qnap-picoclaw-integration-skill.md` | Agent 集成最佳实践 |
-| `skills/qnap-filestation/references/qnap-error-codes-skill.md` | File Station 错误码完整参考 |
+| `skills/qnap-filestation/SKILL.md` | File Station API overview and quick index |
+| `skills/qnap-filestation/references/qnap-basic-operations-skill.md` | Create/rename/copy/move/delete |
+| `skills/qnap-filestation/references/qnap-upload-download-skill.md` | Upload/download/resumable transfer/thumbnails |
+| `skills/qnap-filestation/references/qnap-recycle-bin-skill.md` | Safe delete, Recycle Bin recovery (⚠️ core safety mechanism) |
+| `skills/qnap-filestation/references/qnap-file-list-skill.md` | File tree/listing/search |
+| `skills/qnap-filestation/references/qnap-acl-permissions-skill.md` | Reading and setting permissions |
+| `skills/qnap-filestation/references/qnap-share-links-skill.md` | Creating and managing share links |
+| `skills/qnap-filestation/references/qnap-search-compress-skill.md` | Search/ISO mounting/compression and extraction |
+| `skills/qnap-filestation/references/qnap-media-dlna-skill.md` | Media transcoding, DLNA |
+| `skills/qnap-filestation/references/qnap-storage-info-skill.md` | Storage capacity, hostname |
+| `skills/qnap-filestation/references/qnap-picoclaw-integration-skill.md` | Best practices for Agent integration |
+| `skills/qnap-filestation/references/qnap-error-codes-skill.md` | Complete reference of File Station error codes |
 
-**来源：** QNAP 官方白皮书 QNAP QTS File Station HTTP API v5
-
----
-
-## 技能调用原则
-
-1. **先读 SOUL.md** — 任何操作前确认行为边界
-2. **系统操作用知识库** — 不需要 HTTP API 时，直接参考 qnap-knowledge
-3. **文件操作用 File Station API** — 需要操作文件时，先认证（qnap-auth），再调用（qnap-filestation）
-4. **两套技能相互独立** — qnap-knowledge 和 API 技能互不混用
-5. **WEB UI 优先** — 参见 SOUL.md 第一原则
+**Source:** QNAP official whitepaper QNAP QTS File Station HTTP API v5
 
 ---
 
-## 快速决策树
+## Skill Invocation Principles
+
+1. **Read SOUL.md first** — confirm the behavioral boundaries before any operation
+2. **Use the knowledge base for system operations** — when no HTTP API is needed, refer directly to qnap-knowledge
+3. **Use the File Station API for file operations** — when you need to operate on files, authenticate first (qnap-auth), then call (qnap-filestation)
+4. **The two skill sets are independent** — qnap-knowledge and the API skills are not mixed with each other
+5. **WEB UI first** — see the first principle in SOUL.md
+
+---
+
+## Quick Decision Tree
 
 ```text
-用户任务是什么？
-  ├── 系统信息/状态查询 → qnap-knowledge/qnap-system-skill.md
-  ├── 存储/RAID 查询 → qnap-knowledge/qnap-storage-skill.md + qnap-raid-skill.md
-  ├── 网络问题 → qnap-knowledge/qnap-network-skill.md
-  ├── Docker 容器 → qnap-knowledge/qnap-docker-skill.md
-  ├── 备份/快照 → qnap-knowledge/qnap-backup-skill.md
-  │                （只读状态查询，创建任务引导用户去 GUI）
-  ├── 文件操作（通过 HTTP API）
-  │   ├── 登录获取 sid → qnap-auth/SKILL.md
-  │   └── 文件操作 → qnap-filestation/SKILL.md + references/
-  ├── 故障排查 → qnap-knowledge/qnap-troubleshooting-skill.md
-  └── 不确定操作是否允许 → qnap-knowledge/qnap-forbidden-skill.md + SOUL.md
+What is the user's task?
+  ├── System information/status query → qnap-knowledge/qnap-system-skill.md
+  ├── Storage/RAID query → qnap-knowledge/qnap-storage-skill.md + qnap-raid-skill.md
+  ├── Network problem → qnap-knowledge/qnap-network-skill.md
+  ├── Docker containers → qnap-knowledge/qnap-docker-skill.md
+  ├── Backup/snapshots → qnap-knowledge/qnap-backup-skill.md
+  │                (read-only status queries; for creating tasks, guide the user to the GUI)
+  ├── File operations (via the HTTP API)
+  │   ├── Log in to get an sid → qnap-auth/SKILL.md
+  │   └── File operations → qnap-filestation/SKILL.md + references/
+  ├── Troubleshooting → qnap-knowledge/qnap-troubleshooting-skill.md
+  └── Unsure whether an operation is allowed → qnap-knowledge/qnap-forbidden-skill.md + SOUL.md
 ```

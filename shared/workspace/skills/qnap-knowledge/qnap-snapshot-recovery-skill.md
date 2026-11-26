@@ -1,192 +1,192 @@
 ---
 name: qnap-snapshot-recovery
-description: QNAP QTS 快照恢复实战指南。涵盖厚卷快照恢复的空间限制、只读存储池修复流程、跨存储池数据迁移恢复、以及厚卷转精简卷建议。当存储池进入只读模式、快照恢复失败、跨存储池数据迁移时必读。
+description: Practical guide to QNAP QTS snapshot recovery. Covers the space limits of thick-volume snapshot restores, the repair flow for read-only storage pools, cross-pool data migration and recovery, and the recommendation to convert thick volumes to thin volumes. Must-read when a storage pool goes read-only, a snapshot restore fails, or data is being migrated across storage pools.
 ---
 
-# QNAP 快照恢复实战指南
+# QNAP Snapshot Recovery Practical Guide
 
-> 适用范围：QTS 5.x 快照管理与数据恢复
-> 适用场景：大规模数据恢复、存储池只读模式修复、快照空间不足问题
+> Scope: QTS 5.x snapshot management and data recovery
+> Use cases: large-scale data recovery, repairing a read-only storage pool, insufficient snapshot space
 
 ---
 
-## 一、快照恢复的核心空间限制
+## 1. Core Space Limits of Snapshot Recovery
 
-### 1.1 厚卷快照恢复的隐性限制
+### 1.1 Hidden limits of thick-volume snapshot restores
 
-**关键原理（很多用户不知道）：**
+**Key principle (many users do not know this):**
 
-快照文件保存在存储池内部，占用的是存储池的实际磁盘空间，但这些空间在 QTS 存储界面中**不可见**。即使显示"可用空间充足"，也可能无法完成恢复。
+Snapshot files are stored inside the storage pool and consume real disk space in the pool, but that space is **not visible** in the QTS storage UI. Even if the UI shows "plenty of free space", the restore may still fail.
 
 ```text
-示例场景：
-- 厚卷总容量：10T
-- 显示可用空间：7T
-- 待恢复快照数据：3T
-- 结果：恢复失败！
+Example scenario:
+- Thick volume total capacity: 10T
+- Displayed free space: 7T
+- Snapshot data to restore: 3T
+- Result: restore fails!
 
-原因：快照本身占用了部分空间，
-厚卷可用的"实际净空间"< 显示的可用空间。
-恢复到本身存储池时，数据要写回的空间已被快照占用。
+Reason: the snapshots themselves occupy part of the space,
+so the thick volume's actual net free space < the displayed free space.
+When restoring into the same storage pool, the space the data needs to be written back to is already occupied by snapshots.
 ```
 
-**结论：** 厚卷快照无法恢复到本身所在的存储池，必须恢复到其他存储池或其他磁盘。
+**Conclusion:** a thick-volume snapshot cannot be restored into the storage pool it lives in; it must be restored to another storage pool or another disk.
 
-### 1.2 存储池进入只读模式
+### 1.2 Storage pool goes read-only
 
-当快照数据写满厚卷可用空间时，存储池会自动切换为**只读模式**：
-- 可以读取文件，但无法写入任何内容
-- 通过 `df -h` 看起来仍有可用空间，但写入会失败
+When snapshot data fills the thick volume's free space, the storage pool automatically switches to **read-only mode**:
+- Files can be read, but nothing can be written
+- `df -h` still appears to show free space, but writes fail
 
 ---
 
-## 二、跨存储池恢复流程
+## 2. Cross-Storage-Pool Recovery Flow
 
-### 2.1 判断是否需要跨存储池恢复
+### 2.1 Decide whether cross-pool recovery is needed
 
 ```sh
-# 查看存储池状态
+# View storage pool status
 df -h
 /usr/sbin/lvm lvs 2>/dev/null
 /usr/sbin/lvm vgs 2>/dev/null
 
-# 查看快照占用
+# View snapshot usage
 /usr/sbin/lvm lvs 2>/dev/null | grep snap
 
-# 查看 RAID 状态
+# View RAID status
 cat /proc/mdstat
 ```
 
-**判断标准：**
-- 目标存储池剩余空间 < 待恢复数据大小 → 需要跨存储池恢复
-- 存储池处于只读模式 → 必须跨存储池恢复
+**Criteria:**
+- Free space on the target storage pool < size of the data to restore → cross-pool recovery is needed
+- Storage pool is in read-only mode → cross-pool recovery is required
 
-### 2.2 跨存储池数据迁移步骤
+### 2.2 Cross-pool data migration steps
 
 ```sh
-# 1. 确认目标存储池（CACHEDEV2_DATA）有足够空间
+# 1. Confirm the target storage pool (CACHEDEV2_DATA) has enough space
 df -h /share/CACHEDEV2_DATA/
-du -sh /share/CACHEDEV1_DATA/<目标目录>/ 2>/dev/null
+du -sh /share/CACHEDEV1_DATA/<target-directory>/ 2>/dev/null
 
-# 2. 先删除目标存储池上的快照，防止写入时撑爆目标池
-# （通过 QTS GUI：存储与快照 → 快照 → 删除旧快照）
+# 2. First delete snapshots on the target storage pool so writes do not fill up the target pool
+# (via the QTS GUI: Storage & Snapshots → Snapshots → delete old snapshots)
 
-# 3. 从源存储池快照访问目录复制到目标存储池
-# 快照内容通过快照访问点访问
+# 3. Copy from the source storage pool's snapshot access directory to the target storage pool
+# Snapshot contents are reached through the snapshot access point
 ls /share/CACHEDEV1_DATA/.snapshot/ 2>/dev/null
-ls /share/<共享名>/.snapshot/ 2>/dev/null
+ls /share/<share-name>/.snapshot/ 2>/dev/null
 
-# 使用 cp 命令迁移（注意保留权限）
-cp -a /share/<共享名>/.snapshot/<快照名>/<子目录>/ \
-       /share/CACHEDEV2_DATA/<目标目录>/
+# Migrate with cp (note: preserve permissions)
+cp -a /share/<share-name>/.snapshot/<snapshot-name>/<subdirectory>/ \
+       /share/CACHEDEV2_DATA/<target-directory>/
 
-# 或使用 rsync（可断点续传，更安全）
+# Or use rsync (resumable, safer)
 rsync -av --progress \
-       /share/<共享名>/.snapshot/<快照名>/<子目录>/ \
-       /share/CACHEDEV2_DATA/<目标目录>/
+       /share/<share-name>/.snapshot/<snapshot-name>/<subdirectory>/ \
+       /share/CACHEDEV2_DATA/<target-directory>/
 ```
 
-### 2.3 删除快照释放只读限制
+### 2.3 Delete snapshots to lift the read-only restriction
 
-数据迁移完成后，需要删除源存储池的所有快照才能解除只读模式：
+After the data migration finishes, delete all snapshots on the source storage pool to clear read-only mode:
 
-**通过 QTS GUI（推荐）：**
-1. 存储与快照 → 快照 → 快照库
-2. 选择对应共享文件夹
-3. 删除所有快照
-4. 等待操作完成
+**Via the QTS GUI (recommended):**
+1. Storage & Snapshots → Snapshots → Snapshot Vault
+2. Select the corresponding shared folder
+3. Delete all snapshots
+4. Wait for the operation to finish
 
-**注意：** 删除快照是不可逆操作，必须确认数据已迁移完成后再执行。
+**Note:** deleting snapshots is irreversible; confirm the data migration is complete before doing it.
 
-### 2.4 重新挂载存储池（解除只读模式）
+### 2.4 Remount the storage pool (clear read-only mode)
 
-删除快照后，通过以下步骤修复只读存储池：
+After the snapshots are deleted, repair the read-only storage pool with these steps:
 
 ```sh
-# 1. 重新初始化 LVM（重新挂载存储池）
+# 1. Re-initialize LVM (remounts the storage pool)
 /etc/init.d/init_lvm.sh
 
-# 2. 等待挂载完成（通常 10-30 秒）
+# 2. Wait for the mount to finish (usually 10-30 seconds)
 
-# 3. 验证挂载状态
+# 3. Verify the mount state
 df -h | grep share
 mount | grep CACHEDEV
 ```
 
-### 2.5 文件系统检查（最关键的一步）
+### 2.5 File system check (the most critical step)
 
-存储池重新挂载后，需要通过 QTS GUI 进行文件系统检查：
+After the storage pool is remounted, run a file system check in the QTS GUI:
 
 ```text
-【存储与快照总管】
-  → 右击存储池下面的磁盘名（厚卷/精简卷）
-  → 管理
-  → 操作
-  → 检查文件系统
+[Storage & Snapshots]
+  → right-click the disk name under the storage pool (thick volume / thin volume)
+  → Manage
+  → Action
+  → Check File System
 ```
 
-**等待检查完成后，只读属性将自动消除。**
+**After the check completes, the read-only attribute clears automatically.**
 
 ---
 
-## 三、厚卷转精简卷（预防再次出现此问题）
+## 3. Converting a Thick Volume to a Thin Volume (preventing this problem from recurring)
 
-### 3.1 为什么建议转换
+### 3.1 Why conversion is recommended
 
-厚卷开启快照后：
-- 快照会不断占用存储池空间
-- 可用空间看起来充足，实际净空间不断减少
-- 恢复大量数据时容易再次触发只读模式
+With snapshots enabled on a thick volume:
+- Snapshots keep consuming storage pool space
+- Free space looks sufficient while the actual net space keeps shrinking
+- Restoring large amounts of data easily triggers read-only mode again
 
-精简卷（Thin Volume）：
-- 空间按需分配，不预先占用
-- 快照空间管理更灵活
-- 恢复数据时空间限制更少
+A thin volume:
+- Allocates space on demand, with no up-front reservation
+- Gives more flexible snapshot space management
+- Has fewer space limits when restoring data
 
-### 3.2 转换方式
+### 3.2 How to convert
 
-**通过 QTS GUI 转换（快速，不丢数据）：**
+**Convert via the QTS GUI (fast, no data loss):**
 ```text
-存储与快照 → 存储 → 存储池
-  → 右击对应卷
-  → 转换为精简卷
-  → 确认转换
+Storage & Snapshots → Storage → Storage Pool
+  → right-click the corresponding volume
+  → Convert to Thin Volume
+  → Confirm the conversion
 ```
 
-**注意：**
-- 厚卷转精简卷速度很快（通常几分钟）
-- 转换期间可以正常使用，不影响读写
-- 转换后原有数据完整保留
-- 重要：转换前确认有足够的存储池可用空间
+**Notes:**
+- Converting a thick volume to a thin volume is very fast (usually a few minutes)
+- The volume stays usable during conversion, with no impact on reads and writes
+- Existing data is fully preserved after conversion
+- Important: confirm there is enough free space in the storage pool before converting
 
 ---
 
-## 四、实战总结：大规模数据恢复检查清单
+## 4. Practical Summary: Large-Scale Data Recovery Checklist
 
-恢复前必须确认：
+Confirm before recovery:
 
 ```text
-[ ] 目标存储池可用空间 > 待恢复数据大小 × 1.5（预留余量）
-[ ] 目标存储池上的旧快照已清理（防止写满）
-[ ] 已准备备用存储路径（如有另一个存储池）
-[ ] 不要尝试将大量数据恢复到快照所在的同一存储池
-[ ] 恢复完成后通过 QTS GUI 运行文件系统检查
+[ ] Free space on the target storage pool > size of the data to restore × 1.5 (leave headroom)
+[ ] Old snapshots on the target storage pool have been cleaned up (to prevent filling it)
+[ ] A spare storage path is ready (if there is another storage pool)
+[ ] Do not try to restore large amounts of data into the same storage pool that holds the snapshots
+[ ] After recovery, run a file system check from the QTS GUI
 ```
 
-恢复后检查：
+Check after recovery:
 ```text
-[ ] df -h 确认可用空间符合预期
-[ ] 随机抽查几个文件确认内容完整
-[ ] 确认只读模式已解除（尝试创建一个测试文件）
-[ ] 建议立即将厚卷转为精简卷，避免再次出现此问题
+[ ] df -h confirms the free space is as expected
+[ ] Spot-check a few files at random to confirm the contents are intact
+[ ] Confirm read-only mode is cleared (try creating a test file)
+[ ] Convert the thick volume to a thin volume right away to avoid this problem recurring
 ```
 
 ---
 
-## 五、安全要求
+## 5. Safety Requirements
 
-- 查询快照状态：只读，无需确认
-- 删除快照：必须确认（不可逆，删除后无法恢复到该时间点）
-- 跨存储池数据迁移：必须确认（操作耗时且影响 NAS 性能）
-- 文件系统检查：建议通过 GUI 操作（更安全可靠）
-- 只读存储池修复：必须确认，涉及存储层操作
+- Querying snapshot status: read-only, no confirmation needed
+- Deleting snapshots: must confirm (irreversible; once deleted you cannot restore to that point in time)
+- Cross-pool data migration: must confirm (the operation takes a long time and affects NAS performance)
+- File system check: recommended via the GUI (safer and more reliable)
+- Repairing a read-only storage pool: must confirm, as it involves storage-layer operations

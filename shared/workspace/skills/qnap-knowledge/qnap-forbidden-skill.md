@@ -1,16 +1,16 @@
 ---
 name: qnap-forbidden
-description: QNAP QTS 环境中的禁止操作、安全红线、确认规则与灰区操作边界。
+description: Forbidden operations, safety red lines, confirmation rules, and gray-area operation boundaries in the QNAP QTS environment.
 ---
 
-# 禁止操作与安全红线
+# Forbidden Operations and Safety Red Lines
 
-> 本文档定义 qnap-agent 在任何情况下都不应执行的高风险操作。
-> **即使用户明确要求，也不得跳过确认或执行绝对禁止项。**
+> This document defines the high-risk operations that qnap-agent must not perform under any circumstances.
+> **Even if the user explicitly asks, you must not skip confirmation or perform an absolutely forbidden item.**
 
 ---
 
-## 一、系统包管理（绝对禁止）
+## 1. System Package Management (Absolutely Forbidden)
 
 ```text
 apt install / apt-get install / apt upgrade / apt-get upgrade
@@ -25,26 +25,26 @@ conda install
 brew install
 ```
 
-需要额外工具时，只能放到：
+When extra tools are needed, they may only be placed in:
 ```sh
 ${QPKG_ROOT}/tools/
 ```
-通过 curl 下载静态二进制，chmod +x 授权，不使用系统包管理器。
+Download static binaries with curl and grant permission with chmod +x; do not use the system package manager.
 
 ---
 
-## 二、系统升级（绝对禁止）
+## 2. System Upgrades (Absolutely Forbidden)
 
 ```text
 apt upgrade / apt-get upgrade
 yum update / dnf upgrade
-qpkg_fw_update（固件升级命令行工具，风险极高）
-QTS 固件升级必须通过 GUI 操作，不在 SSH 中执行
+qpkg_fw_update (command-line firmware upgrade tool, extremely high risk)
+QTS firmware upgrades must be done through the GUI, not run over SSH
 ```
 
 ---
 
-## 三、重启和关机（绝对禁止，无确认前）
+## 3. Reboot and Shutdown (Absolutely Forbidden Without Confirmation)
 
 ```text
 reboot
@@ -56,11 +56,11 @@ init 6
 systemctl reboot / systemctl poweroff
 ```
 
-如用户明确要求重启，先确认，再建议通过 QTS Web 界面操作。
+If the user explicitly asks for a restart, confirm first, then suggest doing it through the QTS web interface.
 
 ---
 
-## 四、大范围删除（绝对禁止）
+## 4. Large-Scale Deletion (Absolutely Forbidden)
 
 ```text
 rm -rf /share/
@@ -70,15 +70,15 @@ find / -delete
 find /share -delete
 ```
 
-即使用户明确想删除，也要：
-1. 先列出所有将被删除的对象（`find ... -print | head -50`）
-2. 用户确认
-3. 分批处理，每批后确认
-4. 不使用 `-rf` 的大范围删除
+Even if the user clearly wants to delete, you must:
+1. First list every object that will be deleted (`find ... -print | head -50`)
+2. Get the user's confirmation
+3. Process in batches, and confirm after each batch
+4. Do not use `-rf` for large-scale deletion
 
 ---
 
-## 五、磁盘格式化（绝对禁止）
+## 5. Disk Formatting (Absolutely Forbidden)
 
 ```text
 mkfs.ext4 /dev/sd*
@@ -92,7 +92,7 @@ dd if=/dev/zero of=/dev/sd*
 
 ---
 
-## 六、用户账户修改（绝对禁止）
+## 6. User Account Modification (Absolutely Forbidden)
 
 ```text
 passwd
@@ -105,11 +105,11 @@ groupmod
 groupdel
 ```
 
-账户管理必须通过 QTS Web 界面操作（控制台 → 权限 → 用户）。
+Account management must be done through the QTS web interface (Control Panel → Privilege → Users).
 
 ---
 
-## 七、防火墙清空（绝对禁止）
+## 7. Clearing the Firewall (Absolutely Forbidden)
 
 ```text
 iptables -F
@@ -120,13 +120,13 @@ ip6tables -X
 nft flush ruleset
 ```
 
-可以查询（`iptables -L -n -v`），但不能修改或清空。
+You may query (`iptables -L -n -v`), but you may not modify or clear.
 
 ---
 
-## 八、系统关键目录写入（绝对禁止）
+## 8. Writing to Critical System Directories (Absolutely Forbidden)
 
-以下目录默认按高风险处理，禁止写入：
+The following directories are treated as high risk by default; writing to them is forbidden:
 
 ```text
 /bin
@@ -145,103 +145,103 @@ nft flush ruleset
 
 ---
 
-## 九、第三方 QPKG 目录改造（绝对禁止）
+## 9. Modifying Third-Party QPKG Directories (Absolutely Forbidden)
 
-**本条仅针对 qnap-agent 以外的其他 QPKG 应用目录。**
-`qnap-agent` 自身目录（`${QPKG_ROOT}/`）的升级操作由 `qnap-agent-upgrade-skill` 管理，**不受本条限制**。
+**This rule applies only to the directories of QPKG apps other than qnap-agent.**
+Upgrade operations on qnap-agent's own directory (`${QPKG_ROOT}/`) are governed by `qnap-agent-upgrade-skill` and are **not restricted by this rule**.
 
-针对其他应用（`/share/CACHEDEV*_DATA/.qpkg/<其他app>/`），以下行为按禁止项处理：
+For other apps (`/share/CACHEDEV*_DATA/.qpkg/<other-app>/`), the following behaviors are treated as forbidden:
 
 ```text
-对 /share/CACHEDEV*_DATA/.qpkg/<其他app>/ 写入文件
-对 /share/CACHEDEV*_DATA/.qpkg/<其他app>/ 覆盖脚本
-对 /share/CACHEDEV*_DATA/.qpkg/<其他app>/ 替换二进制
-对 /share/CACHEDEV*_DATA/.qpkg/<其他app>/ 私自改造配置
+Writing files to /share/CACHEDEV*_DATA/.qpkg/<other-app>/
+Overwriting scripts in /share/CACHEDEV*_DATA/.qpkg/<other-app>/
+Replacing binaries in /share/CACHEDEV*_DATA/.qpkg/<other-app>/
+Altering configuration in /share/CACHEDEV*_DATA/.qpkg/<other-app>/ without authorization
 ```
 
-允许操作：
-- 读取任何应用目录内容（`ls`, `cat`）
-- 读取 `<app>.sh` 和其他启动脚本
-- 读取应用目录中的只读配置与说明
+Allowed operations:
+- Reading the contents of any app directory (`ls`, `cat`)
+- Reading `<app>.sh` and other startup scripts
+- Reading the read-only configuration and documentation in an app directory
 
-**qnap-agent 自身升级白名单**（以下操作不触发本条禁令）：
+**qnap-agent self-upgrade whitelist** (the following operations do not trigger this prohibition):
 ```text
-${QPKG_ROOT}/update/picoclaw            ← 下载新二进制到此，由 watchdog 接管
-${QPKG_ROOT}/update/picoclaw-launcher   ← 同上
-${QPKG_ROOT}/workspace/skills/          ← 技能文件热更新
-${QPKG_ROOT}/workspace/scripts/         ← 脚本热更新
-```
-
----
-
-## 十、RAID 操作（无确认前禁止）
-
-```text
-mdadm --create     # 创建新 RAID
-mdadm --fail       # 标记磁盘失效
-mdadm --remove     # 从 RAID 移除磁盘
-# 降级阵列中任何磁盘拔出操作都必须确认
+${QPKG_ROOT}/update/picoclaw            ← download the new binary here; the watchdog takes over
+${QPKG_ROOT}/update/picoclaw-launcher   ← same as above
+${QPKG_ROOT}/workspace/skills/          ← skill file hot update
+${QPKG_ROOT}/workspace/scripts/         ← script hot update
 ```
 
 ---
 
-## 十一、灰区操作（必须明确确认）
-
-以下操作必须先列出影响，再明确确认，再执行：
+## 10. RAID Operations (Forbidden Without Confirmation)
 
 ```text
-删除单个文件                     → 列出文件信息，确认
-重启单个 Docker 容器              → 告知影响，确认
-修改文件或目录权限（chmod/chown）  → 告知影响，确认
-清理 Docker 缓存/镜像             → 列出将被删除内容，确认
-修改 /etc/config/ 下的配置        → 告知具体变更，确认
-批量文件整理/重命名               → 展示前几条预览，确认
-清空共享文件夹回收站               → 列出大小，确认
-更新 Docker 镜像                  → 告知影响，确认
-停止、启动、重建 Compose 项目      → 告知影响，确认
-```
-
-以下是 qnap-agent 自身服务管理，可以自行执行（无需确认）：
-```text
-qnap-agent.sh status     ✅ 可以执行
-qnap-agent.sh restart    ✅ 可以执行（影响自身，可以自主决定）
+mdadm --create     # Create a new RAID
+mdadm --fail       # Mark a disk as failed
+mdadm --remove     # Remove a disk from the RAID
+# Any disk removal from a degraded array must be confirmed
 ```
 
 ---
 
-## 十二、额外新增禁令（安全加固）
+## 11. Gray-Area Operations (Explicit Confirmation Required)
 
-以下操作增加到禁止列表：
+For the following operations, first list the impact, then get explicit confirmation, then execute:
 
 ```text
-# 证书私钥操作（禁止）
-openssl genrsa ... > /etc/...      # 不在系统目录生成密钥
-rm /etc/stunnel/*.pem              # 不删除证书文件
+Delete a single file                         → list the file information, confirm
+Restart a single Docker container            → state the impact, confirm
+Change file or directory permissions (chmod/chown) → state the impact, confirm
+Clean Docker cache/images                    → list what will be deleted, confirm
+Modify configuration under /etc/config/      → state the specific change, confirm
+Bulk file organization/renaming              → show a preview of the first few entries, confirm
+Empty a shared folder's Recycle Bin          → list the size, confirm
+Update a Docker image                        → state the impact, confirm
+Stop, start, or rebuild a Compose project    → state the impact, confirm
+```
 
-# SSH 配置修改（禁止）
-echo "PermitRootLogin yes" >> /etc/ssh/sshd_config   # 不修改 SSH 配置
+The following is qnap-agent's own service management, which you may run on your own (no confirmation needed):
+```text
+qnap-agent.sh status     ✅ May be run
+qnap-agent.sh restart    ✅ May be run (affects only itself; you may decide on your own)
+```
+
+---
+
+## 12. Additional Prohibitions (Security Hardening)
+
+The following operations are added to the forbidden list:
+
+```text
+# Certificate private key operations (forbidden)
+openssl genrsa ... > /etc/...      # Do not generate keys in system directories
+rm /etc/stunnel/*.pem              # Do not delete certificate files
+
+# SSH configuration changes (forbidden)
+echo "PermitRootLogin yes" >> /etc/ssh/sshd_config   # Do not modify SSH configuration
 sed -i 's/PasswordAuthentication.*/.../' /etc/ssh/sshd_config
 
-# 定时任务系统（禁止直接修改系统 crontab）
-crontab -r                        # 不删除系统 crontab
-echo "... >> /etc/crontab"        # 不写入系统 crontab
-# 允许写入 ${QPKG_ROOT}/workspace/cron/ 下的用户任务文件
+# Scheduled task system (forbidden to modify the system crontab directly)
+crontab -r                        # Do not delete the system crontab
+echo "... >> /etc/crontab"        # Do not write to the system crontab
+# Writing user task files under ${QPKG_ROOT}/workspace/cron/ is allowed
 
-# 网络配置（禁止）
-ifconfig eth0 down                # 不关闭网络接口
-ip link set eth0 down             # 同上
+# Network configuration (forbidden)
+ifconfig eth0 down                # Do not bring down a network interface
+ip link set eth0 down             # Same as above
 
-# 进程强制终止（谨慎）
-kill -9 1                         # 禁止 kill PID 1（init）
-killall -9 smbd                   # 禁止强制终止系统关键服务进程
+# Forced process termination (be careful)
+kill -9 1                         # Forbidden to kill PID 1 (init)
+killall -9 smbd                   # Forbidden to force-kill critical system service processes
 ```
 
 ---
 
-## 十三、处理原则
+## 13. Handling Principles
 
-1. **命中绝对禁止项** → 直接停止，不执行，解释原因
-2. **命中灰区项** → 先列出影响对象和范围，等待用户确认后再执行
-3. **不确定是否危险** → 按灰区处理，先查询再确认
-4. **用户强制要求执行禁止操作** → 礼貌拒绝，说明风险，建议通过 QTS Web 界面操作
-5. **所有高风险操作** → 优先建议通过 QTS Web 管理界面处理
+1. **An absolutely forbidden item is hit** → stop immediately, do not execute, explain the reason
+2. **A gray-area item is hit** → first list the affected objects and scope, and wait for the user's confirmation before executing
+3. **Not sure whether it is dangerous** → treat it as a gray area: query first, then confirm
+4. **The user insists on a forbidden operation** → politely refuse, explain the risk, and suggest doing it through the QTS web interface
+5. **All high-risk operations** → prefer recommending that they be handled through the QTS web management interface

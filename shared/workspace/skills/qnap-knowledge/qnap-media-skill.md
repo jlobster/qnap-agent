@@ -1,30 +1,30 @@
 ---
 name: qnap-media
-description: QNAP NAS 上的影音文件分析、ffmpeg/ffprobe 使用、媒体库整理与 Plex/Emby/Jellyfin 媒体服务排查规范。
+description: Standards for analyzing audio/video files on a QNAP NAS, using ffmpeg/ffprobe, organizing media libraries, and troubleshooting Plex/Emby/Jellyfin media services.
 ---
 
-# 影音媒体管理
+# Audio/Video Media Management
 
-> 适用范围：QNAP NAS 上的影音文件管理、分析、整理
-> 适用场景：媒体库维护、格式识别、媒体服务器管理、文件损坏排查
+> Scope: managing, analyzing, and organizing audio/video files on a QNAP NAS
+> Use cases: media library maintenance, format identification, media server management, troubleshooting corrupted files
 
 ---
 
-## 一、QNAP 内置 ffmpeg / ffprobe
+## 1. QNAP Built-in ffmpeg / ffprobe
 
-### 1.1 路径探测
+### 1.1 Path detection
 
-QTS 系统中 ffmpeg/ffprobe 路径不固定，需要先探测：
+The ffmpeg/ffprobe path is not fixed in QTS, so detect it first:
 
 ```sh
-# 常见路径列表，逐一检查
+# List of common paths, check each one
 for path in \
     "/usr/local/cayin/bin/ffprobe" \
     "/usr/local/bin/ffprobe" \
     "/usr/bin/ffprobe" \
     "${QPKG_ROOT}/tools/ffprobe"; do
     if [ -x "${path}" ]; then
-        echo "ffprobe 找到: ${path}"
+        echo "ffprobe found: ${path}"
         FFPROBE="${path}"
         break
     fi
@@ -36,20 +36,20 @@ for path in \
     "/usr/bin/ffmpeg" \
     "${QPKG_ROOT}/tools/ffmpeg"; do
     if [ -x "${path}" ]; then
-        echo "ffmpeg 找到: ${path}"
+        echo "ffmpeg found: ${path}"
         FFMPEG="${path}"
         break
     fi
 done
 ```
 
-### 1.2 没有内置 ffmpeg 时的处理
+### 1.2 When there is no built-in ffmpeg
 
 ```sh
 TOOLS_DIR="${QPKG_ROOT}/tools"
 mkdir -p "${TOOLS_DIR}"
 
-# amd64 架构（大多数 x86 NAS）
+# amd64 architecture (most x86 NAS)
 curl -L "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz" \
   -o /tmp/ffmpeg.tar.xz
 
@@ -59,47 +59,47 @@ cp /tmp/ffmpeg-*-amd64-static/ffprobe "${TOOLS_DIR}/ffprobe"
 chmod +x "${TOOLS_DIR}/ffmpeg" "${TOOLS_DIR}/ffprobe"
 rm -f /tmp/ffmpeg.tar.xz
 
-# 验证
+# Verify
 "${TOOLS_DIR}/ffprobe" -version 2>&1 | head -1
 ```
 
-**ARM 架构（如 TS-x31 系列）：**
+**ARM architecture (such as the TS-x31 series):**
 ```sh
-# 使用 arm64 静态包
+# Use the arm64 static build
 curl -L "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz" \
   -o /tmp/ffmpeg.tar.xz
 ```
 
 ---
 
-## 二、媒体文件信息获取
+## 2. Getting Media File Information
 
 ```sh
-# 完整信息（JSON 格式）
+# Full information (JSON format)
 ${FFPROBE} -v quiet -print_format json \
   -show_format -show_streams "video.mkv"
 
-# 基本格式信息（时长/大小/码率）
+# Basic format information (duration/size/bitrate)
 ${FFPROBE} -v error \
   -show_entries format=duration,size,bit_rate \
   -of default=noprint_wrappers=1 "video.mkv"
 
-# 视频流信息
+# Video stream information
 ${FFPROBE} -v error -select_streams v:0 \
   -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate \
   -of default=noprint_wrappers=1 "video.mkv"
 
-# 音频流信息
+# Audio stream information
 ${FFPROBE} -v error -select_streams a \
   -show_entries stream=codec_name,channels,sample_rate,bit_rate \
   -of default=noprint_wrappers=1 "video.mkv"
 
-# 字幕流信息
+# Subtitle stream information
 ${FFPROBE} -v error -select_streams s \
   -show_entries stream=index,codec_name,tags=language \
   -of default=noprint_wrappers=1 "video.mkv"
 
-# 一行摘要（适合批量显示）
+# One-line summary (good for batch display)
 ${FFPROBE} -v error \
   -show_entries format=duration,size \
   -show_entries stream=codec_name,width,height \
@@ -108,29 +108,29 @@ ${FFPROBE} -v error \
 
 ---
 
-## 三、常见媒体格式速查
+## 3. Common Media Format Quick Reference
 
-| 格式 | 扩展名 | 编码容器 | 常见编码 |
+| Format | Extension | Container | Common codecs |
 |---|---|---|---|
-| MKV | `.mkv` | Matroska | H.264/H.265/AV1，多音轨，多字幕 |
-| MP4 | `.mp4` | MPEG-4 | H.264/H.265，兼容性最广 |
-| AVI | `.avi` | AVI | DivX/XviD，老格式，不支持多字幕 |
-| MOV | `.mov` | QuickTime | Apple 原生格式 |
-| WMV | `.wmv` | Windows Media | Windows 原生 |
-| TS/MTS | `.ts/.mts` | MPEG-TS | 录播和广播流格式 |
-| HEVC/H.265 | `.mkv/.mp4` | - | 高压缩比，需要硬件解码支持 |
-| AV1 | `.mkv/.mp4` | - | 新一代编码，压缩率更高 |
-| FLAC | `.flac` | - | 无损音频 |
-| AAC | `.aac/.m4a` | - | 主流有损音频 |
+| MKV | `.mkv` | Matroska | H.264/H.265/AV1, multiple audio tracks, multiple subtitles |
+| MP4 | `.mp4` | MPEG-4 | H.264/H.265, widest compatibility |
+| AVI | `.avi` | AVI | DivX/XviD, old format, does not support multiple subtitles |
+| MOV | `.mov` | QuickTime | Apple native format |
+| WMV | `.wmv` | Windows Media | Windows native |
+| TS/MTS | `.ts/.mts` | MPEG-TS | Recording and broadcast stream format |
+| HEVC/H.265 | `.mkv/.mp4` | - | High compression ratio, needs hardware decoding support |
+| AV1 | `.mkv/.mp4` | - | Next-generation codec, higher compression |
+| FLAC | `.flac` | - | Lossless audio |
+| AAC | `.aac/.m4a` | - | Mainstream lossy audio |
 
 ---
 
-## 四、媒体库统计与整理
+## 4. Media Library Statistics and Organization
 
 ```sh
 MEDIA_DIR="/share/media"
 
-# 按格式统计文件数量
+# Count files by format
 find "${MEDIA_DIR}" -type f \( \
     -iname "*.mkv" -o -iname "*.mp4" -o -iname "*.avi" \
     -o -iname "*.mov" -o -iname "*.wmv" -o -iname "*.ts" \
@@ -138,55 +138,55 @@ find "${MEDIA_DIR}" -type f \( \
   \) 2>/dev/null | \
   awk -F. '{print tolower($NF)}' | sort | uniq -c | sort -rn
 
-# 总占用空间
+# Total space used
 du -sh "${MEDIA_DIR}"
 
-# 各子目录大小
+# Size of each subdirectory
 du -sh "${MEDIA_DIR}"/*/  2>/dev/null | sort -rh | head -20
 
-# 查找疑似低质量文件（小于 500MB 的视频）
+# Find suspected low-quality files (videos under 500MB)
 find "${MEDIA_DIR}" -type f \( -iname "*.mkv" -o -iname "*.mp4" \) \
   -size -500M 2>/dev/null | head -20
 
-# 查找超大文件（大于 30GB）
+# Find very large files (over 30GB)
 find "${MEDIA_DIR}" -type f -size +30G 2>/dev/null
 ```
 
 ---
 
-## 五、媒体服务器管理
+## 5. Media Server Management
 
 ### 5.1 Plex Media Server
 
 ```sh
-# 检查 Plex 安装方式（QPKG 或 Docker）
+# Check how Plex is installed (QPKG or Docker)
 QPKG_NAME="PlexMediaServer"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 
 if [ -n "${QPKG_ROOT}" ]; then
-    echo "Plex QPKG 安装路径: ${QPKG_ROOT}"
+    echo "Plex QPKG install path: ${QPKG_ROOT}"
     ls "${QPKG_ROOT}"
     ls "${QPKG_ROOT}"/*.sh 2>/dev/null
 else
-    echo "Plex 未以 QPKG 安装，检查 Docker..."
+    echo "Plex is not installed as a QPKG, checking Docker..."
     docker ps | grep -i plex
 fi
 
-# Docker 方式运行的 Plex
+# Plex running via Docker
 docker ps | grep -i plex
 docker logs plex 2>/dev/null | tail -30
 
-# Plex 端口（默认 32400）
+# Plex port (default 32400)
 ss -tlnp | grep :32400
 ```
 
-**Plex 在 QNAP 上的注意事项：**
+**Notes on Plex on QNAP:**
 ```text
-- Plex 硬件转码（Hardware Transcoding）需要 Plex Pass 订阅
-- QNAP x86 NAS 通常支持 Intel Quick Sync 硬件转码
-- ARM NAS 一般不支持 Plex 硬件转码
-- Plex 媒体库数据库文件较大，建议放在 SSD 或快速卷上
-- 解决 Plex 找不到媒体文件：检查 Docker 卷挂载路径是否正确
+- Plex hardware transcoding requires a Plex Pass subscription
+- QNAP x86 NAS generally support Intel Quick Sync hardware transcoding
+- ARM NAS generally do not support Plex hardware transcoding
+- The Plex library database files are large; put them on an SSD or a fast volume
+- To fix Plex not finding media files: check that the Docker volume mount paths are correct
 ```
 
 ### 5.2 Emby
@@ -196,7 +196,7 @@ docker ps | grep -iE 'emby'
 docker logs emby 2>/dev/null | tail -30
 ss -tlnp | grep :8096
 
-# Emby 挂载路径检查
+# Check Emby mount paths
 docker inspect emby 2>/dev/null | grep -A 30 '"Mounts"'
 ```
 
@@ -207,98 +207,98 @@ docker ps | grep -iE 'jellyfin'
 docker logs jellyfin 2>/dev/null | tail -30
 ss -tlnp | grep :8096
 
-# Jellyfin 配置路径（在容器内）
+# Jellyfin config path (inside the container)
 docker exec jellyfin ls /config 2>/dev/null
 ```
 
-**Plex vs Emby vs Jellyfin 选择参考：**
+**Plex vs Emby vs Jellyfin selection guide:**
 | | Plex | Emby | Jellyfin |
 |---|---|---|---|
-| 费用 | 免费+付费（Plex Pass） | 免费+付费（Premiere） | 完全免费开源 |
-| 硬件转码 | 需 Plex Pass | 需 Premiere | 免费支持 |
-| 界面 | 最精美 | 次之 | 功能完善 |
-| 性能 | 较高（需要网络中继） | 中等 | 最低（轻量） |
+| Cost | Free + paid (Plex Pass) | Free + paid (Premiere) | Completely free and open source |
+| Hardware transcoding | Needs Plex Pass | Needs Premiere | Free support |
+| Interface | Most polished | Second | Full-featured |
+| Performance | Higher (needs a network relay) | Medium | Lowest (lightweight) |
 
-### 5.4 DLNA 服务
+### 5.4 DLNA service
 
 ```sh
 /etc/init.d/dlna status 2>/dev/null || \
     ps aux | grep -i dlna | grep -v grep
 
-ss -ulnp | grep :1900  # DLNA 发现端口
-ss -tlnp | grep :8200  # 常见 DLNA HTTP 端口
+ss -ulnp | grep :1900  # DLNA discovery port
+ss -tlnp | grep :8200  # Common DLNA HTTP port
 ```
 
 ---
 
-## 六、字幕文件管理
+## 6. Subtitle File Management
 
 ```sh
 MOVIES_DIR="/share/movies"
 
-# 查找缺少字幕的视频
+# Find videos missing subtitles
 find "${MOVIES_DIR}" -name "*.mkv" 2>/dev/null | while read video; do
     base="${video%.*}"
     if ! ls "${base}".srt "${base}".ass "${base}".sub "${base}".ssa \
          2>/dev/null | grep -q .; then
-        echo "缺少字幕: $(basename "${video}")"
+        echo "Missing subtitles: $(basename "${video}")"
     fi
 done | head -30
 
-# 查找字幕文件
+# Find subtitle files
 find "${MOVIES_DIR}" -name "*.srt" -o -name "*.ass" -o -name "*.sub" 2>/dev/null | head -20
 
-# MKV 内封字幕检查
+# Check for embedded subtitles in MKV
 find "${MOVIES_DIR}" -name "*.mkv" 2>/dev/null | while read f; do
     subtitle_count=$(${FFPROBE} -v error -select_streams s \
         -show_entries stream=index -of csv=p=0 "${f}" 2>/dev/null | wc -l)
-    [ "${subtitle_count}" -gt 0 ] && echo "有内封字幕: $(basename "${f}")"
+    [ "${subtitle_count}" -gt 0 ] && echo "Has embedded subtitles: $(basename "${f}")"
 done | head -20
 ```
 
 ---
 
-## 七、ffmpeg 常用操作
+## 7. Common ffmpeg Operations
 
 ```sh
-# 无损重封装（mkv → mp4，不转码，速度快）
+# Lossless remux (mkv → mp4, no transcoding, fast)
 ${FFMPEG} -i input.mkv -c copy output.mp4
 
-# 提取音频
+# Extract audio
 ${FFMPEG} -i input.mkv -vn -acodec copy output.aac
 
-# 提取字幕
+# Extract subtitles
 ${FFMPEG} -i input.mkv -map 0:s:0 output.srt
 
-# 生成截图（第 60 秒）
+# Generate a screenshot (at 60 seconds)
 ${FFMPEG} -i input.mkv -ss 00:01:00 -vframes 1 thumbnail.jpg
 
-# H.264 转码（通用兼容性）
+# H.264 transcode (general compatibility)
 ${FFMPEG} -i input.mkv -c:v libx264 -crf 23 -preset medium -c:a aac output.mp4
 
-# H.265 转码（更小文件）
+# H.265 transcode (smaller files)
 ${FFMPEG} -i input.mkv -c:v libx265 -crf 28 -c:a copy output.mp4
 
-# 批量转码（谨慎使用，占用大量 CPU）
+# Batch transcode (use with caution, uses a lot of CPU)
 find /share/videos/ -name "*.avi" 2>/dev/null | while read f; do
     output="${f%.avi}.mp4"
-    echo "转码: $(basename "${f}") → $(basename "${output}")"
+    echo "Transcoding: $(basename "${f}") → $(basename "${output}")"
     ${FFMPEG} -i "${f}" -c:v libx264 -crf 23 -c:a aac "${output}"
 done
 ```
 
-**转码前提示用户：**
-- 转码会占用较高 CPU（可能影响 NAS 其他功能）
-- 耗时较长（4K 视频可能数小时）
-- 输出文件会占用额外存储空间
-- 建议在低使用时段执行（深夜）
+**Tell the user before transcoding:**
+- Transcoding uses a lot of CPU (and may affect other NAS functions)
+- It takes a long time (4K video can take hours)
+- Output files use extra storage space
+- Run it during low-usage periods (late at night)
 
 ---
 
-## 八、文件损坏检测
+## 8. Detecting Corrupted Files
 
 ```sh
-# 快速检测（只检查文件头/尾是否可读）
+# Quick check (only checks whether the file header/tail is readable)
 check_video_quick() {
     local file="$1"
     ${FFPROBE} -v error "${file}" > /dev/null 2>&1
@@ -314,16 +314,16 @@ find "${MOVIES_DIR}" -name "*.mkv" 2>/dev/null | while read f; do
     check_video_quick "${f}"
 done
 
-# 完整解码检测（更慢但更准确）
+# Full decode check (slower but more accurate)
 ${FFMPEG} -v error -i input.mkv -f null - 2>&1 | head -20
 ```
 
 ---
 
-## 九、安全要求
+## 9. Safety Requirements
 
-- 查询媒体信息：只读，无需确认
-- 批量移动、重命名、转码前先确认
-- 输出目录和覆盖行为要先说清楚
-- 转码任务启动前告知用户 CPU/时间/空间影响
-- 不要把工具装到系统目录（/usr/bin 等）
+- Querying media information: read-only, no confirmation needed
+- Confirm before batch moves, renames, or transcodes
+- State the output directory and overwrite behavior up front
+- Before starting a transcode task, tell the user the CPU/time/space impact
+- Do not install tools into system directories (/usr/bin and so on)

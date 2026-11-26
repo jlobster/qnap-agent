@@ -1,22 +1,22 @@
-# File Station 参考手册 10 — picoclaw Agent 完整安全集成指南
+# File Station Reference 10 — Complete Safe Integration Guide for the picoclaw Agent
 
-> ⚠️ 这是 picoclaw 与 QNAP NAS 交互的**权威参考**  
-> 核心原则：**所有删除操作必须走回收站，绝不绕过**
+> ⚠️ This is the **authoritative reference** for picoclaw interacting with a QNAP NAS  
+> Core principle: **every delete operation must go through the Recycle Bin, never bypass it**
 
 ---
 
-## 一、整体架构设计
+## 1. Overall Architecture Design
 
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
-│                      picoclaw Agent 架构                         │
+│                   picoclaw Agent architecture                   │
 │                                                                 │
-│  用户指令                                                        │
+│  User instruction                                               │
 │     │                                                           │
 │     ▼                                                           │
 │  ┌─────────────────┐                                            │
-│  │  QNAPClient     │  ← 统一入口，管理 sid 生命周期              │
-│  │  (认证管理器)    │                                            │
+│  │  QNAPClient     │  ← Single entry point, manages sid lifecycle │
+│  │  (auth manager) │                                            │
 │  └────────┬────────┘                                            │
 │           │                                                     │
 │    ┌──────┴──────────────────────────┐                          │
@@ -24,7 +24,8 @@
 │    ▼                                ▼                          │
 │  ┌──────────────┐         ┌──────────────────┐                  │
 │  │  SafeDelete  │         │  FileOperations  │                  │
-│  │  (回收站守卫) │         │  (复制/移动/搜索) │                  │
+│  │ (Recycle Bin │         │ (copy/move/search)│                 │
+│  │   guard)     │         │                  │                  │
 │  └──────────────┘         └──────────────────┘                  │
 │                                                                 │
 │  HTTP API → QNAP NAS (utilRequest.cgi)                          │
@@ -33,13 +34,13 @@
 
 ---
 
-## 二、完整 Python 客户端实现
+## 2. Complete Python Client Implementation
 
 ```python
 #!/usr/bin/env python3
 """
-picoclaw QNAP HTTP API 客户端
-安全地通过官方 HTTP API 管理 QNAP NAS 文件
+picoclaw QNAP HTTP API client
+Safely manages QNAP NAS files through the official HTTP API
 """
 
 import requests
@@ -52,7 +53,7 @@ from typing import Optional, List, Dict, Any
 from dataclasses import dataclass, field
 
 
-# ─────────────────────────── 数据结构 ───────────────────────────
+# ─────────────────────────── Data structures ───────────────────────────
 
 @dataclass
 class QNAPConfig:
@@ -60,7 +61,7 @@ class QNAPConfig:
     port: int = 8080
     username: str = ""
     password: str = ""
-    qtoken: str = ""           # 优先使用 qtoken 登录，避免每次传密码
+    qtoken: str = ""           # Prefer logging in with qtoken, to avoid sending the password every time
     use_https: bool = False
     verify_ssl: bool = False
     timeout: int = 30
@@ -87,10 +88,10 @@ class DeleteResult:
     error: Optional[str] = None
 
 
-# ─────────────────────────── 认证管理器 ───────────────────────────
+# ─────────────────────────── Auth manager ───────────────────────────
 
 class QNAPAuth:
-    """管理 QNAP 认证会话（sid + qtoken）"""
+    """Manages the QNAP authentication session (sid + qtoken)"""
     
     def __init__(self, config: QNAPConfig):
         self.config = config
@@ -120,16 +121,16 @@ class QNAPAuth:
                 'need_2sv':    root.findtext('need_2sv') == '1',
             }
         except ET.ParseError:
-            return {'auth_passed': False, 'error': 'XML 解析失败'}
+            return {'auth_passed': False, 'error': 'XML parsing failed'}
     
     def login(self) -> bool:
-        """自动选择最佳登录方式"""
-        # 优先使用 qtoken
+        """Automatically choose the best login method"""
+        # Prefer qtoken
         if self.config.qtoken:
             ok = self._login_with_qtoken()
             if ok:
                 return True
-        # 降级为密码登录
+        # Fall back to password login
         return self._login_with_password()
     
     def _login_with_qtoken(self) -> bool:
@@ -154,7 +155,7 @@ class QNAPAuth:
             params={
                 'user':       self.config.username,
                 'pwd':        self._encode_password(self.config.password),
-                'remme':      1,        # 获取 qtoken，下次免密
+                'remme':      1,        # Get a qtoken, so no password is needed next time
                 'client_app': 'picoclaw',
                 'client_agent': 'picoclaw/1.0 (NAS-Agent)',
             },
@@ -163,7 +164,7 @@ class QNAPAuth:
         result = self._parse_auth_xml(resp.text)
         if result['auth_passed']:
             self.sid = result['sid']
-            # 保存 qtoken 以备下次使用
+            # Save the qtoken for next time
             if result.get('qtoken'):
                 self.config.qtoken = result['qtoken']
             return True
@@ -182,9 +183,9 @@ class QNAPAuth:
             self.sid = None
     
     def ensure_logged_in(self) -> bool:
-        """确保 sid 有效，无效时自动重新登录"""
+        """Make sure the sid is valid; log in again automatically if it is not"""
         if self.sid:
-            # 快速验证 sid 是否仍有效
+            # Quickly verify that the sid is still valid
             try:
                 resp = self._session.get(
                     f"{self.base_url}/cgi-bin/authLogin.cgi",
@@ -198,15 +199,15 @@ class QNAPAuth:
         return self.login()
 
 
-# ─────────────────────────── 回收站守卫 ───────────────────────────
+# ─────────────────────────── Recycle Bin guard ───────────────────────────
 
 class RecycleBinGuard:
-    """确保所有删除操作都经过回收站的守卫类"""
+    """Guard class that ensures all delete operations go through the Recycle Bin"""
     
     def __init__(self, auth: QNAPAuth):
         self.auth = auth
         self._recycle_status_cache: Dict[str, bool] = {}
-        self._cache_ttl = 300    # 缓存5分钟
+        self._cache_ttl = 300    # Cache for 5 minutes
         self._cache_time: Dict[str, float] = {}
     
     def _api(self, params: dict) -> dict:
@@ -219,14 +220,14 @@ class RecycleBinGuard:
         return resp.json()
     
     def _get_share_path(self, file_path: str) -> str:
-        """从文件完整路径提取共享文件夹路径（如 /share/homes）"""
+        """Extract the shared folder path (e.g. /share/homes) from a full file path"""
         parts = file_path.strip('/').split('/')
         if len(parts) >= 2:
             return '/' + '/'.join(parts[:2])
         return '/' + parts[0]
     
     def is_recycle_bin_enabled(self, share_path: str) -> bool:
-        """检查指定共享文件夹的回收站是否启用（带缓存）"""
+        """Check whether the Recycle Bin is enabled for the specified shared folder (cached)"""
         now = time.time()
         if (share_path in self._recycle_status_cache and
                 now - self._cache_time.get(share_path, 0) < self._cache_ttl):
@@ -246,19 +247,19 @@ class RecycleBinGuard:
     
     def safe_delete(self, paths: List[str], strict=True) -> DeleteResult:
         """
-        安全删除文件（强制走回收站）。
+        Safely delete files (forced through the Recycle Bin).
         
         Args:
-            paths:  要删除的文件/文件夹路径列表
-            strict: True=回收站未启用时拒绝执行；False=警告但继续
+            paths:  list of file/folder paths to delete
+            strict: True=refuse to run if the Recycle Bin is not enabled; False=warn but continue
         
         Returns:
             DeleteResult
         """
         if not paths:
-            return DeleteResult(success=False, error="路径列表为空")
+            return DeleteResult(success=False, error="Path list is empty")
         
-        # 检查所有涉及的共享文件夹的回收站状态
+        # Check the Recycle Bin status of every shared folder involved
         shares_without_recycle = []
         for path in paths:
             share = self._get_share_path(path)
@@ -267,19 +268,19 @@ class RecycleBinGuard:
         
         if shares_without_recycle:
             unique = list(set(shares_without_recycle))
-            msg = f"以下共享文件夹未启用回收站：{', '.join(unique)}"
+            msg = f"The Recycle Bin is not enabled for these shared folders: {', '.join(unique)}"
             if strict:
                 return DeleteResult(
                     success=False,
-                    error=f"⚠️ 操作已中止。{msg}\n"
-                          f"请在 File Station → 设置 → 网络回收站 中启用。",
+                    error=f"⚠️ Operation aborted. {msg}\n"
+                          f"Enable it in File Station → Settings → Network Recycle Bin.",
                     recycle_bin_used=False
                 )
-            warning = f"⚠️ {msg}，文件将被永久删除！"
+            warning = f"⚠️ {msg}, files will be permanently deleted!"
         else:
             warning = None
         
-        # 构造删除请求（force=0 确保走回收站）
+        # Build the delete request (force=0 ensures it goes through the Recycle Bin)
         params = {'func': 'delete', 'total': len(paths), 'force': 0}
         for i, p in enumerate(paths):
             params[f'path{i}'] = p
@@ -289,7 +290,7 @@ class RecycleBinGuard:
         if result.get('status') != 1:
             return DeleteResult(
                 success=False,
-                error=f"删除失败（error_code={result.get('error_code')}）"
+                error=f"Delete failed (error_code={result.get('error_code')})"
             )
         
         return DeleteResult(
@@ -300,7 +301,7 @@ class RecycleBinGuard:
         )
     
     def wait_for_delete(self, pid: str, timeout=120) -> bool:
-        """阻塞等待删除任务完成"""
+        """Block and wait for the delete task to finish"""
         start = time.time()
         while time.time() - start < timeout:
             result = self._api({'func': 'get_del_status', 'pid': pid})
@@ -314,7 +315,7 @@ class RecycleBinGuard:
         return False
     
     def list_recycle_bin(self, share_path: str, limit=200) -> List[FileItem]:
-        """列出回收站内容"""
+        """List the Recycle Bin contents"""
         recycle = share_path.rstrip('/') + '/.recycle'
         result = self._api({
             'func': 'get_list', 'is_iso': 0, 'node': 'share',
@@ -330,7 +331,7 @@ class RecycleBinGuard:
         return items
     
     def recover_file(self, recycle_path: str, dest_path: str) -> dict:
-        """从回收站恢复文件"""
+        """Restore a file from the Recycle Bin"""
         return self._api({
             'func': 'recycle_bin_recovery',
             'path': recycle_path,
@@ -338,10 +339,10 @@ class RecycleBinGuard:
         })
 
 
-# ─────────────────────────── 主客户端 ───────────────────────────
+# ─────────────────────────── Main client ───────────────────────────
 
 class QNAPClient:
-    """picoclaw QNAP 主客户端，统一对外接口"""
+    """picoclaw QNAP main client, the unified external interface"""
     
     def __init__(self, config: QNAPConfig):
         self.config = config
@@ -371,11 +372,11 @@ class QNAPClient:
         )
         return resp.json()
     
-    # ── 文件列表 ──────────────────────────────────────
+    # ── File listing ──────────────────────────────────────
     
     def list_dir(self, path: str, start=0, limit=200,
                  sort='filename', order='ASC') -> dict:
-        """列出目录内容"""
+        """List directory contents"""
         return self._api({
             'func': 'get_list', 'is_iso': 0, 'node': 'share',
             'dir': path, 'start': start, 'limit': limit,
@@ -383,7 +384,7 @@ class QNAPClient:
         })
     
     def list_all(self, path: str) -> List[FileItem]:
-        """分页获取目录所有文件"""
+        """Get all files in a directory with pagination"""
         all_items = []
         start = 0
         limit = 200
@@ -405,10 +406,10 @@ class QNAPClient:
         return all_items
     
     def stat(self, path: str) -> dict:
-        """获取文件/文件夹属性"""
+        """Get file/folder properties"""
         return self._api({'func': 'stat', 'path': path})
     
-    # ── 文件操作 ──────────────────────────────────────
+    # ── File operations ──────────────────────────────────────
     
     def create_dir(self, parent_path: str, name: str) -> dict:
         return self._api({'func': 'createdir', 'dest_path': parent_path, 'dest_folder': name})
@@ -417,27 +418,27 @@ class QNAPClient:
         return self._api({'func': 'rename', 'path': path, 'newname': new_name})
     
     def copy(self, sources: List[str], dest: str, mode=2) -> dict:
-        """复制文件/文件夹。mode: 0=跳过, 1=覆盖, 2=自动重命名"""
+        """Copy files/folders. mode: 0=skip, 1=overwrite, 2=auto-rename"""
         params = {'func': 'copy', 'source_total': len(sources), 'dest_path': dest, 'mode': mode}
         for i, s in enumerate(sources):
             params['source_path' if i == 0 else f'source_path{i}'] = s
         return self._api(params)
     
     def move(self, sources: List[str], dest: str, mode=2) -> dict:
-        """移动文件/文件夹"""
+        """Move files/folders"""
         params = {'func': 'move', 'source_total': len(sources), 'dest_path': dest, 'mode': mode}
         for i, s in enumerate(sources):
             params['source_path' if i == 0 else f'source_path{i}'] = s
         return self._api(params)
     
-    # ── 安全删除（核心功能） ──────────────────────────
+    # ── Safe delete (core feature) ──────────────────────────
     
     def delete(self, paths: List[str], strict=True) -> DeleteResult:
         """
-        ⚠️ picoclaw 的唯一删除入口 — 强制使用回收站
+        ⚠️ picoclaw's only delete entry point — forces use of the Recycle Bin
         
-        strict=True（默认）: 回收站未启用时拒绝删除
-        strict=False:       回收站未启用时警告但继续（永久删除）
+        strict=True (default): refuse to delete when the Recycle Bin is not enabled
+        strict=False:          warn but continue when the Recycle Bin is not enabled (permanent delete)
         """
         self.auth.ensure_logged_in()
         result = self.recycle.safe_delete(paths, strict=strict)
@@ -446,17 +447,17 @@ class QNAPClient:
         return result
     
     def list_recycle(self, share_path: str) -> List[FileItem]:
-        """列出回收站内容"""
+        """List the Recycle Bin contents"""
         return self.recycle.list_recycle_bin(share_path)
     
     def recover(self, recycle_path: str, dest_path: str) -> dict:
-        """从回收站恢复文件"""
+        """Restore a file from the Recycle Bin"""
         return self.recycle.recover_file(recycle_path, dest_path)
     
-    # ── 搜索 ──────────────────────────────────────────
+    # ── Search ──────────────────────────────────────────
     
     def search(self, root: str, pattern: str, file_type=0) -> List[FileItem]:
-        """搜索文件，等待完成后返回结果"""
+        """Search for files; returns the results after completion"""
         self.auth.ensure_logged_in()
         start_resp = self._api({
             'func': 'search', 'source_path': root,
@@ -478,14 +479,14 @@ class QNAPClient:
                 ]
         return []
     
-    # ── 存储信息 ──────────────────────────────────────
+    # ── Storage information ──────────────────────────────────
     
     def storage_info(self) -> List[dict]:
         result = self._api({'func': 'get_storage_info'})
         return result.get('datas', [])
     
     def check_disk_warning(self, threshold=85) -> List[str]:
-        """返回使用率超过阈值的存储卷名列表"""
+        """Return the list of storage volume names whose usage exceeds the threshold"""
         warnings = []
         for vol in self.storage_info():
             if vol['total'] > 0:
@@ -494,7 +495,7 @@ class QNAPClient:
                     warnings.append(f"{vol['share']}: {pct:.1f}%")
         return warnings
     
-    # ── 文本文件 ──────────────────────────────────────
+    # ── Text files ──────────────────────────────────────
     
     def read_text(self, path: str, start_line=1, line_count=200) -> str:
         result = self._api({
@@ -514,144 +515,144 @@ class QNAPClient:
         return resp.json().get('status') == 1
 
 
-# ─────────────────────────── 使用示例 ───────────────────────────
+# ─────────────────────────── Usage example ───────────────────────────
 
 if __name__ == '__main__':
     
-    # 初始化配置（建议从环境变量读取敏感信息）
+    # Initialize the config (reading sensitive information from environment variables is recommended)
     config = QNAPConfig(
         host=os.environ.get('QNAP_HOST', '192.168.1.100'),
         username=os.environ.get('QNAP_USER', 'admin'),
         password=os.environ.get('QNAP_PASS', ''),
-        qtoken=os.environ.get('QNAP_QTOKEN', ''),   # 有 qtoken 时优先使用
+        qtoken=os.environ.get('QNAP_QTOKEN', ''),   # Used first when a qtoken is available
     )
     
-    # 使用 with 语句确保自动退出
+    # Use a with statement to ensure automatic logout
     with QNAPClient(config) as client:
         
-        # ✅ 1. 安全删除（自动检查回收站状态）
-        print("=== 安全删除演示 ===")
+        # ✅ 1. Safe delete (automatically checks the Recycle Bin status)
+        print("=== Safe delete demo ===")
         result = client.delete([
-            '/share/homes/admin/临时文件.txt',
-            '/share/homes/admin/旧目录/',
+            '/share/homes/admin/temp-file.txt',
+            '/share/homes/admin/old-dir/',
         ])
         if result.success:
-            print(f"✅ 删除成功，回收站保护：{result.recycle_bin_used}")
+            print(f"✅ Delete succeeded, Recycle Bin protection: {result.recycle_bin_used}")
         else:
-            print(f"❌ 删除失败：{result.error}")
+            print(f"❌ Delete failed: {result.error}")
         
-        # ✅ 2. 列出回收站内容
-        print("\n=== 回收站内容 ===")
+        # ✅ 2. List the Recycle Bin contents
+        print("\n=== Recycle Bin contents ===")
         items = client.list_recycle('/share/homes')
         for item in items:
             print(f"  📁 {item.filename} ({item.filesize} bytes)")
         
-        # ✅ 3. 从回收站恢复
+        # ✅ 3. Restore from the Recycle Bin
         if items:
             recover_result = client.recover(
                 items[0].path,
                 '/share/homes/admin/recovered/'
             )
-            print(f"\n恢复结果：{recover_result}")
+            print(f"\nRestore result: {recover_result}")
         
-        # ✅ 4. 搜索文件
-        print("\n=== 搜索 PDF 文件 ===")
+        # ✅ 4. Search files
+        print("\n=== Search PDF files ===")
         results = client.search('/share/homes', '*.pdf', file_type=1)
         for r in results[:5]:
             print(f"  📄 {r.path}")
         
-        # ✅ 5. 磁盘使用告警
-        print("\n=== 磁盘使用告警 ===")
+        # ✅ 5. Disk usage warning
+        print("\n=== Disk usage warning ===")
         warnings = client.check_disk_warning(threshold=80)
         if warnings:
             for w in warnings:
                 print(f"  ⚠️ {w}")
         else:
-            print("  ✅ 所有存储卷使用率正常")
+            print("  ✅ Usage of all storage volumes is normal")
 ```
 
 ---
 
-## 三、环境变量配置（推荐）
+## 3. Environment Variable Configuration (Recommended)
 
 ```bash
-# ~/.env 或 docker-compose.yml
+# ~/.env or docker-compose.yml
 QNAP_HOST=192.168.1.100
 QNAP_PORT=8080
 QNAP_USER=admin
-QNAP_PASS=<YOUR_PASSWORD>          # 首次登录后可删除此行，改用 qtoken
-QNAP_QTOKEN=                     # 首次登录后自动填入
+QNAP_PASS=<YOUR_PASSWORD>          # Can be removed after the first login, use qtoken instead
+QNAP_QTOKEN=                     # Filled in automatically after the first login
 
-# 安全策略
-QNAP_STRICT_DELETE=true          # true=回收站未启用时拒绝删除
-QNAP_RECYCLE_CHECK_INTERVAL=300  # 回收站状态缓存时间（秒）
+# Security policy
+QNAP_STRICT_DELETE=true          # true=refuse to delete when the Recycle Bin is not enabled
+QNAP_RECYCLE_CHECK_INTERVAL=300  # Recycle Bin status cache time (seconds)
 ```
 
 ---
 
-## 四、picoclaw 工具函数注册（LangChain/Claude Tools 风格）
+## 4. picoclaw Tool Function Registration (LangChain/Claude Tools Style)
 
 ```python
-# 将 QNAP 操作注册为 agent 可调用的工具
+# Register QNAP operations as tools the agent can call
 
 QNAP_TOOLS = [
     {
         "name": "qnap_list_files",
-        "description": "列出 QNAP NAS 指定目录下的文件和文件夹",
+        "description": "List the files and folders in a specified directory on the QNAP NAS",
         "parameters": {
-            "path": {"type": "string", "description": "目录的完整路径，如 /share/homes/admin"},
-            "limit": {"type": "integer", "description": "最多返回条数，默认100"},
+            "path": {"type": "string", "description": "Full path of the directory, e.g. /share/homes/admin"},
+            "limit": {"type": "integer", "description": "Maximum number of entries to return, default 100"},
         },
     },
     {
         "name": "qnap_safe_delete",
-        "description": "安全删除 QNAP NAS 上的文件/文件夹（通过回收站，可恢复）。注意：绝不使用永久删除。",
+        "description": "Safely delete files/folders on the QNAP NAS (through the Recycle Bin, recoverable). Note: never use permanent delete.",
         "parameters": {
-            "paths": {"type": "array", "items": {"type": "string"}, "description": "要删除的完整路径列表"},
+            "paths": {"type": "array", "items": {"type": "string"}, "description": "List of full paths to delete"},
         },
     },
     {
         "name": "qnap_recover_file",
-        "description": "从 QNAP 回收站恢复文件到指定位置",
+        "description": "Restore a file from the QNAP Recycle Bin to a specified location",
         "parameters": {
-            "recycle_path": {"type": "string", "description": "文件在回收站中的路径"},
-            "dest_path": {"type": "string", "description": "恢复到的目标目录"},
+            "recycle_path": {"type": "string", "description": "Path of the file in the Recycle Bin"},
+            "dest_path": {"type": "string", "description": "Destination directory to restore to"},
         },
     },
     {
         "name": "qnap_copy_file",
-        "description": "复制 QNAP 上的文件/文件夹到另一位置",
+        "description": "Copy files/folders on the QNAP to another location",
         "parameters": {
-            "sources": {"type": "array", "items": {"type": "string"}, "description": "源路径列表"},
-            "dest": {"type": "string", "description": "目标目录路径"},
+            "sources": {"type": "array", "items": {"type": "string"}, "description": "List of source paths"},
+            "dest": {"type": "string", "description": "Destination directory path"},
         },
     },
     {
         "name": "qnap_move_file",
-        "description": "移动 QNAP 上的文件/文件夹到另一位置",
+        "description": "Move files/folders on the QNAP to another location",
         "parameters": {
-            "sources": {"type": "array", "items": {"type": "string"}, "description": "源路径列表"},
-            "dest": {"type": "string", "description": "目标目录路径"},
+            "sources": {"type": "array", "items": {"type": "string"}, "description": "List of source paths"},
+            "dest": {"type": "string", "description": "Destination directory path"},
         },
     },
     {
         "name": "qnap_search_files",
-        "description": "在 QNAP NAS 中搜索文件（支持通配符 *）",
+        "description": "Search for files on the QNAP NAS (supports the * wildcard)",
         "parameters": {
-            "root": {"type": "string", "description": "搜索起始路径"},
-            "pattern": {"type": "string", "description": "文件名关键词或通配符，如 *.pdf"},
+            "root": {"type": "string", "description": "Search starting path"},
+            "pattern": {"type": "string", "description": "File name keyword or wildcard, e.g. *.pdf"},
         },
     },
     {
         "name": "qnap_list_recycle",
-        "description": "列出 QNAP 回收站中的文件（查看可恢复的已删除文件）",
+        "description": "List the files in the QNAP Recycle Bin (view deleted files that can be restored)",
         "parameters": {
-            "share_path": {"type": "string", "description": "共享文件夹路径，如 /share/homes"},
+            "share_path": {"type": "string", "description": "Shared folder path, e.g. /share/homes"},
         },
     },
     {
         "name": "qnap_disk_status",
-        "description": "检查 QNAP NAS 各存储卷的磁盘使用情况和剩余空间",
+        "description": "Check the disk usage and remaining space of each storage volume on the QNAP NAS",
         "parameters": {},
     },
 ]
@@ -659,14 +660,14 @@ QNAP_TOOLS = [
 
 ---
 
-## 五、常见问题与注意事项
+## 5. Common Problems and Notes
 
-| 问题 | 原因 | 解决方案 |
+| Problem | Cause | Solution |
 |------|------|---------|
-| 删除返回成功但文件消失 | 回收站未启用 | 在 File Station → 设置 → 网络回收站中启用 |
-| sid 过期（401/未授权） | sid 有生命周期 | 使用 `ensure_logged_in()` 自动重新登录 |
-| 中文文件名乱码 | URL 编码问题 | requests 会自动处理，但避免手动拼接 URL |
-| 大文件上传超时 | 默认超时太短 | 使用分块上传，或增大 timeout 设置 |
-| qtoken 失效 | NAS 重启或手动注销 | 捕获认证失败，重新用密码登录获取新 qtoken |
-| HTTPS 证书错误 | 自签名证书 | 设置 `verify_ssl=False`（仅内网使用） |
-| 回收站满了 | 长期未清理 | 定期调用 `clean_recyclebin` 或设置自动清理天数 |
+| Delete returns success but the file is gone | Recycle Bin not enabled | Enable it in File Station → Settings → Network Recycle Bin |
+| sid expired (401/unauthorized) | A sid has a lifecycle | Use `ensure_logged_in()` to log in again automatically |
+| Garbled Chinese file names | URL encoding issue | requests handles this automatically, but avoid building URLs by hand |
+| Large file upload times out | Default timeout is too short | Use chunked upload, or increase the timeout setting |
+| qtoken invalid | NAS restarted or manually logged out | Catch the authentication failure and log in again with the password to get a new qtoken |
+| HTTPS certificate error | Self-signed certificate | Set `verify_ssl=False` (internal network use only) |
+| Recycle Bin is full | Not cleaned for a long time | Call `clean_recyclebin` periodically or set the auto-clean days |

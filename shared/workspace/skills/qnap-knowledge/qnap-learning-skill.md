@@ -1,42 +1,42 @@
 ---
 name: qnap-learning
-description: 将新发现的 QNAP/QTS 知识整理成可复用、可分享的本地技能包。
+description: Organize newly discovered QNAP/QTS knowledge into reusable, shareable local skill packages.
 ---
 
-# QNAP 学习型技能整理规范
+# QNAP Learned-Skill Organization Guidelines
 
-> 适用范围：qnap-agent 在使用过程中学到的新知识沉淀
-> 适用场景：把排障经验、命令套路、路径规则、注意事项整理成长期可复用的技能包
-
----
-
-## 一、什么时候要创建学习型技能
-
-以下情况适合沉淀为学习型技能：
-
-- 新发现的 QTS 命令替代方式
-- 某类故障的稳定排查流程
-- 某种路径规则或部署约定
-- 某个 QNAP 组件的使用方法
-- 某种 Docker、共享、媒体、网络问题的固定处理套路
-
-以下情况不用单独建技能：
-
-- 一次性的临时任务记录
-- 带有明显设备私有信息的内容
-- 代码里直接能看出的路径或实现细节
+> Scope: capturing new knowledge that qnap-agent learns during use
+> Use cases: organizing troubleshooting experience, command patterns, path rules, and precautions into long-term reusable skill packages
 
 ---
 
-## 二、技能包目录
+## 1. When to Create a Learned Skill
 
-学习型技能统一放在：
+These cases are suitable for capturing as a learned skill:
+
+- A newly discovered alternative way to run a QTS command
+- A stable troubleshooting procedure for a class of faults
+- A path rule or deployment convention
+- How to use a QNAP component
+- A fixed handling pattern for a kind of Docker, sharing, media, or network problem
+
+These cases do not need a separate skill:
+
+- One-off temporary task records
+- Content with obviously device-private information
+- Paths or implementation details that can be seen directly in the code
+
+---
+
+## 2. Skill Package Directory
+
+Learned skills are all placed in:
 
 ```text
 workspace/skills/qnap-learned-<topic>/
 ```
 
-目录结构：
+Directory structure:
 
 ```text
 workspace/skills/qnap-learned-<topic>/
@@ -46,13 +46,13 @@ workspace/skills/qnap-learned-<topic>/
 
 ---
 
-## 三、命名规则
+## 3. Naming Rules
 
-- 统一使用小写字母、数字和连字符
-- 一次只聚焦一个主题
-- 名称要能看出用途
+- Use lowercase letters, digits, and hyphens only
+- Focus on one topic at a time
+- The name should show its purpose
 
-示例：
+Examples:
 
 - `qnap-learned-docker-log-troubleshooting`
 - `qnap-learned-smb-access-check`
@@ -60,21 +60,21 @@ workspace/skills/qnap-learned-<topic>/
 
 ---
 
-## 四、隐私处理规则
+## 4. Privacy Rules
 
-保存前必须去掉这些信息：
+Remove this information before saving:
 
-- NAS 序列号
-- 主机名
-- 公网 IP、内网 IP
-- 域名
-- 用户名
+- NAS serial number
+- Hostname
+- Public IP, LAN IP
+- Domain name
+- Username
 - Token
 - API Key
-- 带个人含义的共享目录名
-- 具体媒体文件名
+- Shared folder names with personal meaning
+- Specific media file names
 
-替换占位符建议：
+Suggested replacement placeholders:
 
 - `<nas-host>`
 - `<share-name>`
@@ -84,55 +84,55 @@ workspace/skills/qnap-learned-<topic>/
 
 ---
 
-## 五、SKILL.md 应包含什么
+## 5. What SKILL.md Should Contain
 
-建议结构：
+Suggested structure:
 
-1. 适用范围
-2. 触发场景
-3. 背景说明
-4. 处理步骤
-5. 命令示例
-6. 风险和确认要求
+1. Scope
+2. Trigger scenarios
+3. Background
+4. Procedure
+5. Command examples
+6. Risks and confirmation requirements
 
-示例模板：
+Example template:
 
 ```markdown
 ---
 name: qnap-learned-<topic>
-description: <一句话描述用途>
+description: <one-sentence description of the purpose>
 ---
 
-# <标题>
+# <Title>
 
-> 适用范围：<范围>
-> 适用场景：<场景>
+> Scope: <scope>
+> Use cases: <use cases>
 
-## 一、背景
+## 1. Background
 
-说明为什么需要这份技能。
+Explain why this skill is needed.
 
-## 二、处理步骤
+## 2. Procedure
 
-1. 先做什么
-2. 再做什么
-3. 最后确认什么
+1. What to do first
+2. What to do next
+3. What to confirm last
 
-## 三、命令示例
+## 3. Command Examples
 
 ```sh
-<命令示例>
+<command example>
 ```
 
-## 四、安全要求
+## 4. Safety Requirements
 
-- 哪些操作前要确认
-- 哪些路径不能直接写死
+- Which operations need confirmation first
+- Which paths must not be hardcoded
 ```json
 
 ---
 
-## 六、.skill-origin.json 模板
+## 6. .skill-origin.json Template
 
 ```json
 {
@@ -148,22 +148,22 @@ description: <一句话描述用途>
 
 ---
 
-## 七、更新规则
+## 7. Update Rules
 
-- 已有同主题技能时，优先更新，不重复建目录
-- 内容变多时按主题继续细分
-- 所有路径优先写成基于 `${QPKG_ROOT}` 的真实路径
-- 涉及第三方 QPKG 应用时，先写明 `qpkg.conf` 动态解析方式和调阅步骤
-- 第三方应用目录按只读处理，禁止私自改造
+- If a skill on the same topic already exists, update it first; do not create a duplicate directory
+- When content grows, keep splitting it by topic
+- Write all paths as real paths based on `${QPKG_ROOT}` wherever possible
+- When third-party QPKG apps are involved, first state how to resolve `qpkg.conf` dynamically and the lookup steps
+- Treat third-party app directories as read-only; do not modify them without authorization
 
-第三方 QPKG 动态路径示例：
+Example of a dynamic third-party QPKG path:
 
 ```sh
 QPKG_NAME="container-station"
 QPKG_DIR=$(/bin/sed -nr ":s /^\[$QPKG_NAME\]/ b o; n; b s; :o n; /^\[/ q; /^Install_Path[ ]*=/ {s/.*=[ ]*// p; q;} b o;" "/etc/config/qpkg.conf")
 ```
 
-当前 qnap-agent 路径基准：
+Current qnap-agent path baseline:
 
 ```text
 ${QPKG_ROOT}/qnap-agent.sh
@@ -179,10 +179,10 @@ ${QPKG_ROOT}/tools/
 
 ---
 
-## 八、质量要求
+## 8. Quality Requirements
 
-- 中文表达清楚
-- 重点写完整
-- 命令可直接参考
-- 不要写空泛总结
-- 不要保留过时路径
+- Express things clearly (in Chinese)
+- Cover the key points completely
+- Commands should be directly usable as reference
+- Do not write vague summaries
+- Do not keep outdated paths

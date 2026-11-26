@@ -1,57 +1,57 @@
-# File Station 参考手册 04 — 文件列表与查询
+# File Station Reference 04 — File Listing and Queries
 
-> 接口基础 URL：`http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
+> Base API URL: `http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
 
 ---
 
-## 1. 获取文件/文件夹列表（get_list）
+## 1. Get the File/Folder List (get_list)
 
-### 请求
+### Request
 ```bash
 GET ?func=get_list
   &sid=${sid}
-  &is_iso=${0/1}            # 0=普通文件系统；1=ISO挂载内容
-  &node=${节点类型}          # 见下方说明
-  &dir=${目录路径}           # 要列出的目录
-  &limit=${每页条数}         # 默认100，最大1000
-  &start=${偏移量}           # 分页用，默认0
-  &sort=${排序字段}          # filename / mt / filesize / ftype / privilege
-  &order=${排序方向}         # ASC / DESC
-  &hidden=1                 # 1=显示隐藏文件；0=不显示
-  &dir_only=1               # 1=只返回文件夹
-  &pattern=${搜索关键词}     # 在当前目录按文件名过滤
+  &is_iso=${0/1}            # 0=regular file system; 1=mounted ISO content
+  &node=${node_type}          # See below
+  &dir=${directory_path}           # Directory to list
+  &limit=${items_per_page}         # Default 100, max 1000
+  &start=${offset}           # For pagination, default 0
+  &sort=${sort_field}          # filename / mt / filesize / ftype / privilege
+  &order=${sort_direction}         # ASC / DESC
+  &hidden=1                 # 1=show hidden files; 0=do not show
+  &dir_only=1               # 1=return folders only
+  &pattern=${search_keyword}     # Filter by filename in the current directory
 ```
 
-**node 节点类型说明**
+**node types**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `share_root` | 根节点，列出所有共享文件夹 |
-| `share` | 指定共享文件夹内的内容 |
-| `recycle_root` | 回收站根节点（见 03-回收站.md） |
-| `media` | 媒体文件夹 |
+| `share_root` | Root node, lists all shared folders |
+| `share` | Contents of a specified shared folder |
+| `recycle_root` | Recycle Bin root node (see 03-Recycle Bin.md) |
+| `media` | Media folder |
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
-  "total": 156,               // 当前目录总文件数
+  "total": 156,               // Total number of files in the current directory
   "datas": [
     {
       "filename": "documents",
       "ftype": "dir",           // dir / file
       "filesize": 0,
-      "mt": 1700000000,         // 最后修改时间（Unix 时间戳）
-      "ct": 1699000000,         // 创建时间
+      "mt": 1700000000,         // Last modified time (Unix timestamp)
+      "ct": 1699000000,         // Creation time
       "path": "/share/homes/admin/documents",
-      "is_shared": 0,           // 是否已创建共享链接
-      "privilege": "rwxr-xr-x", // Unix 权限字符串
+      "is_shared": 0,           // Whether a share link has been created
+      "privilege": "rwxr-xr-x", // Unix permission string
       "owner": "admin",
       "group": "administrators",
       "isReadOnly": 0,
       "isHidden": 0,
       "is_mountpoint": 0,
-      "real_total": 45          // 文件夹内文件总数（仅 dir 类型）
+      "real_total": 45          // Total number of files in the folder (dir type only)
     },
     {
       "filename": "report.pdf",
@@ -69,43 +69,43 @@ GET ?func=get_list
 }
 ```
 
-### 返回字段完整说明
+### Full Response Field Reference
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |------|------|------|
-| `filename` | string | 文件/文件夹名 |
+| `filename` | string | File/folder name |
 | `ftype` | string | `file` / `dir` |
-| `filesize` | int | 字节数（文件夹为0） |
-| `mt` | int | 修改时间（Unix 时间戳） |
-| `ct` | int | 创建时间（Unix 时间戳） |
-| `path` | string | 完整路径 |
-| `privilege` | string | Unix 权限字符串（如 `rw-r--r--`） |
-| `owner` | string | 文件所有者 |
-| `group` | string | 所属组 |
-| `media_type` | string | 媒体类型分类 |
-| `is_shared` | int | `1`=已有共享链接 |
-| `isReadOnly` | int | `1`=只读 |
-| `isHidden` | int | `1`=隐藏文件 |
-| `is_mountpoint` | int | `1`=挂载点 |
-| `real_total` | int | 文件夹内的总条目数 |
-| `thumb_small/medium/large` | string | 缩略图 URL |
+| `filesize` | int | Size in bytes (0 for folders) |
+| `mt` | int | Modified time (Unix timestamp) |
+| `ct` | int | Creation time (Unix timestamp) |
+| `path` | string | Full path |
+| `privilege` | string | Unix permission string (e.g. `rw-r--r--`) |
+| `owner` | string | File owner |
+| `group` | string | Owning group |
+| `media_type` | string | Media type category |
+| `is_shared` | int | `1`=has a share link |
+| `isReadOnly` | int | `1`=read-only |
+| `isHidden` | int | `1`=hidden file |
+| `is_mountpoint` | int | `1`=mount point |
+| `real_total` | int | Total number of entries in the folder |
+| `thumb_small/medium/large` | string | Thumbnail URL |
 
 ---
 
-## 2. 获取文件夹树状结构（get_tree）
+## 2. Get the Folder Tree (get_tree)
 
-> 递归获取目录树，适合构建文件夹选择器。
+> Recursively gets the directory tree, suited to building a folder picker.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_tree
   &sid=${sid}
-  &node=${节点类型}           # share_root / share / recycle_root / iso
+  &node=${node_type}           # share_root / share / recycle_root / iso
   &is_iso=0
-  &dir=${起始目录路径}
+  &dir=${start_directory_path}
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -133,19 +133,19 @@ GET ?func=get_tree
 
 ---
 
-## 3. 获取文件夹总大小（get_total_size）
+## 3. Get Total Folder Size (get_total_size)
 
-> 异步计算，适合大文件夹。
+> Calculated asynchronously, suited to large folders.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_total_size
   &sid=${sid}
-  &source_total=${数量}
+  &source_total=${count}
   &source_path=/share/homes/admin
 ```
 
-### 返回（异步）
+### Response (asynchronous)
 ```json
 {
   "status": 1,
@@ -153,21 +153,21 @@ GET ?func=get_total_size
 }
 ```
 
-### 查询大小计算进度
+### Check size calculation progress
 ```bash
 GET ?func=get_total_size_status
   &sid=${sid}
   &pid=${pid}
 ```
 
-**返回**
+**Response**
 ```json
 {
   "status": 1,
   "datas": {
     "pid": "66001",
     "status": "finish",        // running / finish
-    "total_size": 10737418240, // 字节（10GB）
+    "total_size": 10737418240, // Bytes (10GB)
     "file_count": 2345,
     "folder_count": 123
   }
@@ -176,20 +176,20 @@ GET ?func=get_total_size_status
 
 ---
 
-## 4. 获取用户列表（get_user_list）
+## 4. Get the User List (get_user_list)
 
-> 列出 NAS 上的所有用户，用于 ACL 权限设置。
+> List all users on the NAS, used for ACL permission settings.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_user_list
   &sid=${sid}
-  &type=${0/1/2}     # 0=本地用户；1=本地组；2=全部
+  &type=${0/1/2}     # 0=local users; 1=local groups; 2=all
   &start=0
   &limit=100
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -213,18 +213,18 @@ GET ?func=get_user_list
 
 ---
 
-## 5. 获取媒体文件夹列表（get_media_folder）
+## 5. Get the Media Folder List (get_media_folder)
 
-> 返回媒体库中已配置的媒体文件夹路径。
+> Returns the media folder paths configured in the media library.
 
-### 请求
+### Request
 ```bash
 GET ?func=get_media_folder
   &sid=${sid}
-  &type=${类型}    # photo / video / music / all
+  &type=${type}    # photo / video / music / all
 ```
 
-### 返回
+### Response
 ```json
 {
   "status": 1,
@@ -240,11 +240,11 @@ GET ?func=get_media_folder
 
 ---
 
-## 6. 分页列表示例（Python）
+## 6. Paginated Listing Example (Python)
 
 ```python
 def list_all_files(host, sid, dir_path):
-    """分页获取目录下的所有文件（自动处理分页）"""
+    """Get all files in a directory page by page (handles pagination automatically)"""
     base_url = f"http://{host}:8080/cgi-bin/filemanager/utilRequest.cgi"
     all_files = []
     start = 0

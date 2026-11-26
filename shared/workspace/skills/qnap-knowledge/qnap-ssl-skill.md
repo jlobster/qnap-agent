@@ -1,182 +1,182 @@
 ---
 name: qnap-ssl
-description: QNAP QTS SSL/TLS 证书完整管理指南。包含证书核心路径、stunnel 工作原理、三种申请方式（GUI/acme.sh/qnap-letsencrypt）、证书部署脚本、自动续期、常见问题排查。遇到 HTTPS 证书过期、证书更换、Let's Encrypt 申请失败等问题必读。
+description: Complete guide to QNAP QTS SSL/TLS certificate management. Covers the core certificate paths, how stunnel works, three ways to obtain a certificate (GUI / acme.sh / qnap-letsencrypt), certificate deployment scripts, automatic renewal, and troubleshooting. Required reading for expired HTTPS certificates, certificate replacement, and failed Let's Encrypt requests.
 ---
 
-# QNAP SSL/TLS 证书管理
+# QNAP SSL/TLS Certificate Management
 
-> 适用范围：QTS 5.x / 4.5.x
-> 适用场景：HTTPS 证书申请、更新、部署、自动续期、证书过期排查
+> Applies to: QTS 5.x / 4.5.x
+> Use cases: requesting, renewing, and deploying HTTPS certificates, automatic renewal, troubleshooting expired certificates
 
 ---
 
-## 一、核心原理——必须先理解
+## 1. Core Concepts: Understand These First
 
-### 1.1 QTS HTTPS 的工作方式
+### 1.1 How QTS HTTPS works
 
-QTS 使用 **stunnel** 作为 HTTPS 代理层，stunnel 读取证书文件，再将 HTTPS 流量转发到内部 HTTP 服务（Qthttpd）。
+QTS uses **stunnel** as its HTTPS proxy layer. stunnel reads the certificate file and forwards HTTPS traffic to the internal HTTP service (Qthttpd).
 
 ```text
-用户浏览器 → HTTPS(443) → stunnel（读 stunnel.pem）→ HTTP(8080) → QTS 界面
+User browser → HTTPS(443) → stunnel (reads stunnel.pem) → HTTP(8080) → QTS interface
 ```
 
-所有 HTTPS 配置的核心是 **`/etc/stunnel/stunnel.pem`** 这一个文件。
+The whole HTTPS configuration revolves around one file: **`/etc/stunnel/stunnel.pem`**.
 
-### 1.2 证书关键路径
+### 1.2 Key certificate paths
 
 ```sh
-# 主证书文件（私钥 + 证书链合并，重启后持久！）
+# Main certificate file (private key + certificate chain combined; persists across reboots!)
 /etc/stunnel/stunnel.pem
 
-# 中间证书（CA 证书）
+# Intermediate certificate (CA certificate)
 /etc/stunnel/uca.pem
 
-# 上述两个路径实际上是软链接（或挂载）到持久分区
-# 真实存储位置：
+# The two paths above are actually symlinks (or mounts) to the persistent partition
+# Real storage locations:
 /mnt/HDA_ROOT/.config/stunnel/stunnel.pem
 /mnt/HDA_ROOT/.config/stunnel/uca.pem
 
-# 验证软链接关系
+# Verify the symlink relationship
 ls -la /etc/stunnel/
 ```
 
-**重要：** `/etc/stunnel/stunnel.pem` **重启后依然存在**（它在持久分区 `/mnt/HDA_ROOT` 上），不像 `/root/` 或 `/etc/ssl/` 那样重启后消失。
+**Important:** `/etc/stunnel/stunnel.pem` **survives reboots** (it lives on the persistent partition `/mnt/HDA_ROOT`), unlike `/root/` or `/etc/ssl/`, which are wiped on reboot.
 
-### 1.3 stunnel.pem 的文件格式
+### 1.3 File format of stunnel.pem
 
-`stunnel.pem` 是将多个 PEM 内容**拼接**在一起的单一文件，格式固定：
+`stunnel.pem` is a single file made by **concatenating** several PEM blocks, in a fixed order:
 
 ```text
-[私钥 (Private Key)]
+[Private Key]
 -----BEGIN RSA PRIVATE KEY-----
 ...
 -----END RSA PRIVATE KEY-----
 
-[域名证书 (Certificate)]
+[Domain Certificate]
 -----BEGIN CERTIFICATE-----
 ...
 -----END CERTIFICATE-----
 
-[中间证书链 (Intermediate CA)]
+[Intermediate CA chain]
 -----BEGIN CERTIFICATE-----
 ...
 -----END CERTIFICATE-----
 ```
 
-**拼接命令：**
+**Concatenation commands:**
 ```sh
 cat domain.key signed.crt intermediate.pem > /etc/stunnel/stunnel.pem
-# 或（Let's Encrypt 文件名）
+# or (Let's Encrypt file names)
 cat privkey.pem fullchain.pem > /etc/stunnel/stunnel.pem
 ```
 
 ---
 
-## 二、证书状态查询
+## 2. Checking Certificate Status
 
 ```sh
-# 查看当前证书信息（颁发者、有效期、域名）
+# Show current certificate info (issuer, validity, domain names)
 openssl x509 -noout -text -in /etc/stunnel/stunnel.pem | grep -E 'Subject:|Issuer:|Not After|DNS:'
 
-# 查看证书有效期（简洁）
+# Show certificate validity (brief)
 openssl x509 -noout -dates -in /etc/stunnel/stunnel.pem
 
-# 检查证书是否在 30 天内过期（exit 0=仍有效, exit 1=30天内过期）
+# Check whether the certificate expires within 30 days (exit 0 = still valid, exit 1 = expires within 30 days)
 openssl x509 -noout -in /etc/stunnel/stunnel.pem -checkend 2592000
-echo "退出码 $?：0=距今30天以上有效，1=即将或已过期"
+echo "Exit code $?: 0 = valid for more than 30 days, 1 = about to expire or already expired"
 
-# 查看 stunnel 服务状态
+# Check stunnel service status
 /etc/init.d/stunnel.sh status 2>/dev/null
 ss -tlnp | grep ':443'
 
-# 查看证书文件权限（应该是 600）
+# Check certificate file permissions (should be 600)
 ls -la /etc/stunnel/stunnel.pem
 stat /etc/stunnel/stunnel.pem
 ```
 
 ---
 
-## 三、方式一：QTS 内置 GUI（最简单，推荐新手）
+## 3. Method 1: Built-in QTS GUI (Simplest, Recommended for Beginners)
 
-适用场景：使用 myqnapcloud.com 域名，或 QTS 5.0+ 自定义 DDNS 域名
+Use case: a myqnapcloud.com domain, or a custom DDNS domain on QTS 5.0+
 
-### 3.1 myqnapcloud.com 域名证书
-
-```text
-myQNAPcloud 应用 → SSL 证书 → Let's Encrypt
-→ 输入你的 myqnapcloud.com 域名和邮箱
-→ 勾选"自动续期"
-→ 确认
-```
-
-### 3.2 自定义域名证书（QTS 5.0+）
+### 3.1 Certificate for a myqnapcloud.com domain
 
 ```text
-控制台 → 安全 → SSL 证书与私钥 → 从 Let's Encrypt 获取证书
-→ 输入域名和邮箱 → 确认
-
-⚠️ 已知问题：开启了 Apache 虚拟主机时，该向导可能报错
-修复：控制台 → 应用程序 → Web 服务器 → 先关闭所有虚拟主机 → 再申请证书 → 申请完成后重新开启
+myQNAPcloud app → SSL Certificate → Let's Encrypt
+→ Enter your myqnapcloud.com domain and email
+→ Check "Auto renew"
+→ Confirm
 ```
 
-### 3.3 手动上传证书
+### 3.2 Certificate for a custom domain (QTS 5.0+)
 
 ```text
-控制台 → 安全 → SSL 证书与私钥 → 导入证书
-→ 分别上传：证书（.crt/.pem）、私钥（.key）、中间证书（可选）
-→ 确认导入
+Control Panel → Security → SSL Certificate & Private Key → Get certificate from Let's Encrypt
+→ Enter domain and email → Confirm
+
+⚠️ Known issue: the wizard may report an error when Apache virtual hosts are enabled
+Fix: Control Panel → Applications → Web Server → disable all virtual hosts first → request the certificate → re-enable them once it is issued
 ```
 
-**导入后 QTS 会自动合并格式并写入 `/etc/stunnel/stunnel.pem`，无需手动操作。**
+### 3.3 Upload a certificate manually
+
+```text
+Control Panel → Security → SSL Certificate & Private Key → Import Certificate
+→ Upload each of: certificate (.crt/.pem), private key (.key), intermediate certificate (optional)
+→ Confirm import
+```
+
+**After import, QTS merges the files into the right format and writes `/etc/stunnel/stunnel.pem` automatically. No manual steps are needed.**
 
 ---
 
-## 四、方式二：acme.sh（推荐，功能最全）
+## 4. Method 2: acme.sh (Recommended, Most Full-Featured)
 
-acme.sh 是目前最广泛使用的 ACME 客户端，支持 HTTP-01 和 DNS-01 两种验证方式。DNS-01 验证无需开放端口 80，适合 NAS 不直接暴露公网的场景。
+acme.sh is the most widely used ACME client. It supports both HTTP-01 and DNS-01 validation. DNS-01 validation does not need port 80 to be open, so it suits a NAS that is not directly exposed to the internet.
 
-### 4.1 安装 acme.sh
+### 4.1 Install acme.sh
 
 ```sh
-# 前提：需要 Entware 提供 curl 和 socat（或使用内置 curl）
-# 安装路径必须在 /share/ 下（RAM disk 外，重启后持久）
+# Prerequisite: Entware provides curl and socat (or use the built-in curl)
+# The install path must be under /share/ (outside the RAM disk, persists across reboots)
 
 ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
 
 curl https://get.acme.sh | sh -s email=your@email.com \
     --home "${ACME_HOME}"
 
-# 如果 curl 不支持 TLS，先用 Entware 安装
+# If curl does not support TLS, install it with Entware first
 # opkg install curl socat
 ```
 
-### 4.2 申请证书
+### 4.2 Request a certificate
 
-**方式 A：HTTP-01 验证（需要端口 80 可被外网访问）**
+**Option A: HTTP-01 validation (port 80 must be reachable from the internet)**
 
 ```sh
 ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
 
-# 先停止占用 80 端口的服务
+# First stop the service that occupies port 80
 /etc/init.d/Qthttpd.sh stop
 
-# 申请证书（-d 填写你的域名，-w 填写 web 根目录）
+# Request the certificate (-d is your domain, -w is the web root directory)
 "${ACME_HOME}/acme.sh" --issue \
     -d nas.yourdomain.com \
     -w /share/Web \
     --home "${ACME_HOME}"
 
-# 申请完成后重启 Web 服务
+# Restart the web service once the request is done
 /etc/init.d/Qthttpd.sh start
 ```
 
-**方式 B：DNS-01 验证（无需开放端口，推荐）**
+**Option B: DNS-01 validation (no open port needed, recommended)**
 
-以 Cloudflare 为例（acme.sh 支持几十个 DNS 提供商）：
+Cloudflare as an example (acme.sh supports dozens of DNS providers):
 
 ```sh
-export CF_Token="你的Cloudflare_API_Token"
-export CF_Zone_ID="你的Zone_ID"  # 可选
+export CF_Token="your_Cloudflare_API_Token"
+export CF_Zone_ID="your_Zone_ID"  # optional
 
 ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
 "${ACME_HOME}/acme.sh" --issue \
@@ -185,16 +185,16 @@ ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
     --home "${ACME_HOME}"
 ```
 
-其他 DNS 提供商参考：https://github.com/acmesh-official/acme.sh/wiki/dnsapi
+For other DNS providers see: https://github.com/acmesh-official/acme.sh/wiki/dnsapi
 
-### 4.3 部署脚本（申请成功后写入 stunnel）
+### 4.3 Deployment script (writes to stunnel after a successful request)
 
-创建部署脚本 `/share/CACHEDEV1_DATA/.acme.sh/stunnel_deploy.sh`：
+Create the deployment script `/share/CACHEDEV1_DATA/.acme.sh/stunnel_deploy.sh`:
 
 ```sh
 #!/bin/sh
-# 用法: stunnel_deploy.sh <域名>
-# 例如: stunnel_deploy.sh nas.yourdomain.com
+# Usage: stunnel_deploy.sh <domain>
+# Example: stunnel_deploy.sh nas.yourdomain.com
 
 set -e
 
@@ -202,7 +202,7 @@ DOMAIN="$1"
 ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
 
 if [ -z "${DOMAIN}" ]; then
-    echo "用法: $0 <域名>"
+    echo "Usage: $0 <domain>"
     exit 1
 fi
 
@@ -210,35 +210,35 @@ CERT_DIR="${ACME_HOME}/${DOMAIN}_ecc"
 [ -d "${CERT_DIR}" ] || CERT_DIR="${ACME_HOME}/${DOMAIN}"
 
 if [ ! -d "${CERT_DIR}" ]; then
-    echo "错误：找不到证书目录 ${CERT_DIR}"
+    echo "Error: certificate directory ${CERT_DIR} not found"
     exit 1
 fi
 
-echo "部署证书到 stunnel..."
+echo "Deploying certificate to stunnel..."
 
-# 备份旧证书
+# Back up the old certificate
 cp /etc/stunnel/stunnel.pem /etc/stunnel/stunnel.pem.bak 2>/dev/null || true
 
-# 拼接新证书（私钥 + 完整链）
+# Concatenate the new certificate (private key + full chain)
 cat "${CERT_DIR}/${DOMAIN}.key" \
     "${CERT_DIR}/${DOMAIN}.cer" \
     "${CERT_DIR}/ca.cer" \
     > /etc/stunnel/stunnel.pem
 
-# 设置正确权限
+# Set the correct permissions
 chmod 600 /etc/stunnel/stunnel.pem
 
-# 更新中间证书
+# Update the intermediate certificate
 cp "${CERT_DIR}/ca.cer" /etc/stunnel/uca.pem
 
-# 重启服务使证书生效
+# Restart the services so the certificate takes effect
 /etc/init.d/Qthttpd.sh stop
 /etc/init.d/stunnel.sh stop
 /etc/init.d/stunnel.sh start
 /etc/init.d/Qthttpd.sh start
 
-echo "证书部署完成：$(date)"
-# 验证新证书
+echo "Certificate deployed: $(date)"
+# Verify the new certificate
 openssl x509 -noout -dates -in /etc/stunnel/stunnel.pem
 ```
 
@@ -246,7 +246,7 @@ openssl x509 -noout -dates -in /etc/stunnel/stunnel.pem
 chmod +x /share/CACHEDEV1_DATA/.acme.sh/stunnel_deploy.sh
 ```
 
-### 4.4 带自动部署的证书申请（一步完成）
+### 4.4 Request a certificate with automatic deployment (one step)
 
 ```sh
 ACME_HOME="/share/CACHEDEV1_DATA/.acme.sh"
@@ -258,18 +258,18 @@ DOMAIN="nas.yourdomain.com"
     --home "${ACME_HOME}" \
     --renew-hook "${ACME_HOME}/stunnel_deploy.sh ${DOMAIN}"
 
-# 首次申请后手动部署一次
+# After the first request, deploy once manually
 "${ACME_HOME}/stunnel_deploy.sh" "${DOMAIN}"
 ```
 
-### 4.5 配置自动续期（crontab）
+### 4.5 Configure automatic renewal (crontab)
 
 ```sh
-# 查看 acme.sh 建议的 crontab 行
+# Show the crontab line acme.sh suggests
 /share/CACHEDEV1_DATA/.acme.sh/acme.sh --install-cronjob --home /share/CACHEDEV1_DATA/.acme.sh
-# 注意：acme.sh 会写入系统 crontab，重启后失效！
+# Note: acme.sh writes to the system crontab, which is lost after a reboot!
 
-# 手动写入持久化 crontab（正确方式）
+# Write to the persistent crontab manually (the correct way)
 cat >> /etc/config/crontab << 'EOF'
 19 0 * * * /share/CACHEDEV1_DATA/.acme.sh/acme.sh --cron --home /share/CACHEDEV1_DATA/.acme.sh > /dev/null 2>&1
 EOF
@@ -280,87 +280,87 @@ crontab /etc/config/crontab
 
 ---
 
-## 五、方式三：qnap-letsencrypt（HTTP-01，需要端口80公网可达）
+## 5. Method 3: qnap-letsencrypt (HTTP-01, Port 80 Must Be Reachable from the Internet)
 
-适用于有公网 IP 且端口 80 可访问的环境，工具会自动停止 Qthttpd、完成 ACME 挑战、部署证书。
+For environments with a public IP and a reachable port 80. The tool automatically stops Qthttpd, completes the ACME challenge, and deploys the certificate.
 
-### 5.1 安装
+### 5.1 Install
 
 ```sh
-# 前提：Entware 已安装，提供 git 和 python3
+# Prerequisite: Entware is installed and provides git and python3
 opkg install git git-http python3
 
-# 安装到 /share/ 下（必须，不能放在 /root/ 等 RAM disk 路径）
+# Install under /share/ (required; do not use RAM disk paths such as /root/)
 INSTALL_DIR="/share/CACHEDEV1_DATA/qnap-letsencrypt"
 mkdir -p "${INSTALL_DIR}"
 cd "${INSTALL_DIR}"
 
-# 下载 CA 根证书并校验（防止中间人攻击）
+# Download the CA root certificates and verify them (guards against man-in-the-middle attacks)
 curl --silent --location --remote-name --insecure https://curl.haxx.se/ca/cacert.pem
-# 与本机 hash 比对后再继续
+# Compare against the local hash before continuing
 
-# 配置 git SSL
+# Configure git SSL
 git config --system http.sslVerify true
 git config --system http.sslCAinfo "$(pwd)/cacert.pem"
 
 git clone https://github.com/Yannik/qnap-letsencrypt.git .
 ```
 
-### 5.2 初始化和申请
+### 5.2 Initialize and request
 
 ```sh
 cd /share/CACHEDEV1_DATA/qnap-letsencrypt
 
-# 初始化（生成 account.key 和 domain.key）
+# Initialize (generates account.key and domain.key)
 ./init.sh
 
-# 生成 CSR（替换为你的域名）
+# Generate the CSR (replace with your domain)
 DOMAIN="nas.yourdomain.com"
 openssl req -new -sha256 \
     -key letsencrypt/keys/domain.key \
     -subj "/CN=${DOMAIN}" \
     > letsencrypt/domain.csr
 
-# 备份原证书
+# Back up the original certificate
 cp /etc/stunnel/stunnel.pem /etc/stunnel/stunnel.pem.orig
 
-# 申请并部署（会自动停止/启动 Qthttpd）
+# Request and deploy (automatically stops/starts Qthttpd)
 ./renew_certificate.sh
 ```
 
-### 5.3 脚本工作流程（了解原理）
+### 5.3 How the script works (for understanding)
 
-`renew_certificate.sh` 做以下事情：
-1. 检查现有证书有效期，若 >30 天则跳过
-2. 自动寻找可用的 Python3（依次检查 Entware、QPython3、系统 Python）
-3. 停止 Qthttpd（释放端口 80）
-4. 启动临时 HTTP 服务处理 ACME 挑战
-5. 调用 acme-tiny 完成验证获取证书
-6. 拼接证书写入 `/etc/stunnel/stunnel.pem`
-7. 重启 stunnel 和 Qthttpd
+`renew_certificate.sh` does the following:
+1. Checks the existing certificate's validity and skips if more than 30 days remain
+2. Automatically looks for a usable Python3 (checks Entware, QPython3, and system Python in turn)
+3. Stops Qthttpd (frees port 80)
+4. Starts a temporary HTTP service to handle the ACME challenge
+5. Calls acme-tiny to complete validation and obtain the certificate
+6. Concatenates the certificate and writes it to `/etc/stunnel/stunnel.pem`
+7. Restarts stunnel and Qthttpd
 
-### 5.4 配置自动续期
+### 5.4 Configure automatic renewal
 
 ```sh
-# 添加到持久化 crontab（每晚 3:30 检查，到期前 30 天自动续期）
+# Add to the persistent crontab (checks every night at 3:30, renews automatically 30 days before expiry)
 echo "30 3 * * * /share/CACHEDEV1_DATA/qnap-letsencrypt/renew_certificate.sh >> /share/CACHEDEV1_DATA/qnap-letsencrypt/renew.log 2>&1" \
     >> /etc/config/crontab
 
 crontab /etc/config/crontab
 /etc/init.d/crond.sh restart
 
-# 验证
+# Verify
 crontab -l | grep qnap-letsencrypt
 ```
 
 ---
 
-## 六、方式四：certbot Docker（DNS 挑战，无需公网端口）
+## 6. Method 4: certbot Docker (DNS Challenge, No Public Port Needed)
 
-适合已有 Docker 环境，且 DNS 提供商支持 API 的场景：
+Suits setups that already have Docker and a DNS provider with an API:
 
 ```sh
-# 示例：使用 DNS 挑战申请通配符证书
+# Example: request a wildcard certificate using the DNS challenge
 CERT_STORE="/share/CACHEDEV1_DATA/certs"
 mkdir -p "${CERT_STORE}"
 
@@ -371,7 +371,7 @@ docker run --rm -it \
     --manual \
     -d "*.yourdomain.com"
 
-# 证书申请完成后，拼接写入 stunnel
+# After the certificate is issued, concatenate it and write it to stunnel
 cd "${CERT_STORE}/yourdomain.com"
 cat fullchain1.pem privkey1.pem > /tmp/stunnel_new.pem
 cp /etc/stunnel/stunnel.pem /etc/stunnel/stunnel.pem.bak
@@ -384,78 +384,78 @@ chmod 600 /etc/stunnel/stunnel.pem
 
 ---
 
-## 七、证书部署（通用步骤）
+## 7. Certificate Deployment (General Steps)
 
-无论用什么方式获得证书，最终部署步骤相同：
+However you obtained the certificate, the final deployment steps are the same:
 
 ```sh
-# 步骤 1：准备文件（确认格式正确）
-# Let's Encrypt 文件名对应关系：
-# privkey.pem   = 私钥
-# cert.pem      = 域名证书
-# chain.pem     = 中间证书
-# fullchain.pem = cert.pem + chain.pem 合并
+# Step 1: Prepare the files (confirm the format is correct)
+# Let's Encrypt file name mapping:
+# privkey.pem   = private key
+# cert.pem      = domain certificate
+# chain.pem     = intermediate certificate
+# fullchain.pem = cert.pem + chain.pem combined
 
-# 步骤 2：备份现有证书
+# Step 2: Back up the existing certificate
 cp /etc/stunnel/stunnel.pem /etc/stunnel/stunnel.pem.$(date +%Y%m%d)
 
-# 步骤 3：拼接并写入
+# Step 3: Concatenate and write
 cat privkey.pem fullchain.pem > /etc/stunnel/stunnel.pem
-# 或者三段分开拼
+# Or concatenate the three parts separately
 cat domain.key signed.crt intermediate.pem > /etc/stunnel/stunnel.pem
 
-# 步骤 4：设置权限
+# Step 4: Set permissions
 chmod 600 /etc/stunnel/stunnel.pem
 
-# 步骤 5：更新中间证书（可选但推荐）
+# Step 5: Update the intermediate certificate (optional but recommended)
 cp intermediate.pem /etc/stunnel/uca.pem
-# 或
+# or
 cp chain.pem /etc/stunnel/uca.pem
 
-# 步骤 6：重启服务
+# Step 6: Restart the services
 /etc/init.d/stunnel.sh stop
 /etc/init.d/stunnel.sh start
 /etc/init.d/Qthttpd.sh stop
 /etc/init.d/Qthttpd.sh start
 
-# 步骤 7：验证
+# Step 7: Verify
 openssl x509 -noout -text -in /etc/stunnel/stunnel.pem | grep -E 'Subject:|Not After|DNS:'
 ```
 
 ---
 
-## 八、常见问题排查
+## 8. Troubleshooting
 
-### 8.1 证书申请失败（HTTP-01）
+### 8.1 Certificate request fails (HTTP-01)
 
 ```sh
-# 检查端口 80 是否被占用
+# Check whether port 80 is occupied
 ss -tlnp | grep ':80'
-# 如果 Qthttpd 占用，先停止
+# If Qthttpd holds it, stop it first
 /etc/init.d/Qthttpd.sh stop
 
-# 检查 .well-known 目录是否有残留
+# Check for leftovers in the .well-known directory
 ls /share/Web/.well-known/ 2>/dev/null
-# 如有残留，删除后重试
+# If there are leftovers, delete them and retry
 rm -rf /share/Web/.well-known/
 
-# 检查端口 80 是否可被外网访问
-# 在外网设备执行：curl http://你的IP/.well-known/test.txt
+# Check whether port 80 is reachable from the internet
+# Run on an external device: curl http://your_IP/.well-known/test.txt
 ```
 
-### 8.2 证书部署后 GUI 仍显示"默认证书"
+### 8.2 The GUI still shows "Default certificate" after deployment
 
 ```sh
-# 确认 stunnel.pem 格式正确（私钥在最前面）
+# Confirm the stunnel.pem format is correct (private key first)
 openssl x509 -noout -in /etc/stunnel/stunnel.pem 2>&1
-# 如果报错，说明文件格式有问题
+# An error means the file format is wrong
 
-# 检查私钥是否匹配证书
+# Check that the private key matches the certificate
 openssl x509 -noout -modulus -in /etc/stunnel/stunnel.pem | md5sum
 openssl rsa -noout -modulus -in /etc/stunnel/stunnel.pem | md5sum
-# 两行 hash 必须一致，不一致说明私钥和证书不匹配
+# The two hashes must be identical; if not, the private key and certificate do not match
 
-# 强制重启 stunnel
+# Force-restart stunnel
 /etc/init.d/stunnel.sh stop
 sleep 2
 /etc/init.d/stunnel.sh start
@@ -463,111 +463,111 @@ sleep 2
 /etc/init.d/Qthttpd.sh start
 ```
 
-### 8.3 HTTPS 端口被重置为 8081
+### 8.3 HTTPS port reset to 8081
 
-已知问题：通过 GUI 申请证书后，HTTPS 端口有时自动被改为 8081。
-
-```text
-控制台 → 系统 → 常规设置 → 系统端口
-→ HTTPS 端口：改回 443
-→ 应用
-```
-
-### 8.4 虚拟主机冲突
+Known issue: after requesting a certificate through the GUI, the HTTPS port is sometimes changed to 8081 automatically.
 
 ```text
-申请证书前：
-控制台 → 应用程序 → Web 服务器 → 虚拟主机 → 全部禁用
-
-申请完成后：
-重新启用虚拟主机
+Control Panel → System → General Settings → System Port
+→ HTTPS port: change back to 443
+→ Apply
 ```
 
-### 8.5 Python3 找不到（qnap-letsencrypt）
+### 8.4 Virtual host conflicts
+
+```text
+Before requesting a certificate:
+Control Panel → Applications → Web Server → Virtual Host → disable all
+
+After the request completes:
+Re-enable the virtual hosts
+```
+
+### 8.5 Python3 not found (qnap-letsencrypt)
 
 ```sh
-# renew_certificate.sh 自动检查以下路径
+# renew_certificate.sh checks the following paths automatically
 /sbin/getcfg QPython3 Install_Path -f /etc/config/qpkg.conf
 /sbin/getcfg Python3 Install_Path -f /etc/config/qpkg.conf
 /sbin/getcfg Entware Install_Path -f /etc/config/qpkg.conf
 
-# 推荐解决方案：通过 Entware 安装 python3
+# Recommended fix: install python3 through Entware
 opkg install python3
 ```
 
-### 8.6 ca-bundle 缺失（QTS 无内置根证书）
+### 8.6 Missing ca-bundle (QTS has no built-in root certificates)
 
-QTS 不自带完整的 CA 根证书包，导致 HTTPS 请求失败（`SSL certificate problem`）。
+QTS does not ship a complete CA root certificate bundle, so HTTPS requests fail (`SSL certificate problem`).
 
 ```sh
-# 下载 Mozilla CA bundle
+# Download the Mozilla CA bundle
 curl --insecure -o /share/CACHEDEV1_DATA/cacert.pem https://curl.se/ca/cacert.pem
 
-# 使用时指定（临时）
-curl --cacert /share/CACHEDEV1_DATA/cacert.pem https://目标地址
+# Specify it when needed (temporary)
+curl --cacert /share/CACHEDEV1_DATA/cacert.pem https://target_address
 
-# 通过 Entware 永久解决
+# Permanent fix through Entware
 opkg install ca-certificates
 ```
 
-### 8.7 证书路径不持久（重启后消失）
+### 8.7 Certificate path not persistent (disappears after reboot)
 
-**错误做法：** 将证书放在 `/root/`、`/etc/ssl/`、`/tmp/` 下
+**Wrong:** putting certificates under `/root/`, `/etc/ssl/`, or `/tmp/`
 
-**正确做法：** 证书文件和脚本一律放在 `/share/CACHEDEV1_DATA/` 下
+**Right:** always put certificate files and scripts under `/share/CACHEDEV1_DATA/`
 
 ```sh
-# /etc/stunnel/stunnel.pem 本身是持久的（链接到 /mnt/HDA_ROOT）
-ls -la /etc/stunnel/  # 确认软链接目标
+# /etc/stunnel/stunnel.pem itself is persistent (linked to /mnt/HDA_ROOT)
+ls -la /etc/stunnel/  # Confirm the symlink target
 
-# 证书脚本放在 /share/ 下
-/share/CACHEDEV1_DATA/.acme.sh/     # acme.sh 安装目录
-/share/CACHEDEV1_DATA/certs/        # 原始证书存储
+# Put certificate scripts under /share/
+/share/CACHEDEV1_DATA/.acme.sh/     # acme.sh install directory
+/share/CACHEDEV1_DATA/certs/        # raw certificate storage
 ```
 
 ---
 
-## 九、stunnel 服务管理
+## 9. stunnel Service Management
 
 ```sh
-# 状态检查
+# Status check
 /etc/init.d/stunnel.sh status 2>/dev/null
 ps aux | grep stunnel | grep -v grep
 ss -tlnp | grep ':443'
 
-# 停止
+# Stop
 /etc/init.d/stunnel.sh stop
 
-# 启动
+# Start
 /etc/init.d/stunnel.sh start
 
-# 重启（等价操作）
+# Restart (equivalent)
 /etc/init.d/stunnel.sh stop && sleep 1 && /etc/init.d/stunnel.sh start
 
-# stunnel 配置文件位置
+# stunnel configuration file location
 ls /etc/stunnel/
 cat /etc/stunnel/stunnel.conf 2>/dev/null
 ```
 
 ---
 
-## 十、证书方案选择建议
+## 10. Choosing a Certificate Approach
 
-| 场景 | 推荐方案 |
+| Scenario | Recommended approach |
 |---|---|
-| 使用 myqnapcloud.com 域名 | QTS GUI（myQNAPcloud → SSL Certificate） |
-| 自定义域名 + 无技术背景 | QTS GUI（控制台 → 安全 → SSL 证书）|
-| 自定义域名 + 不暴露端口 80 | **acme.sh + DNS-01 验证**（最推荐） |
-| 自定义域名 + 端口 80 公网可达 | qnap-letsencrypt 或 acme.sh HTTP-01 |
-| 内网自签证书（不需要公信任） | openssl 生成后直接部署到 stunnel.pem |
-| 通配符证书（*.domain.com） | certbot Docker DNS-01 或 acme.sh DNS-01 |
+| Using a myqnapcloud.com domain | QTS GUI (myQNAPcloud → SSL Certificate) |
+| Custom domain + no technical background | QTS GUI (Control Panel → Security → SSL Certificate) |
+| Custom domain + port 80 not exposed | **acme.sh + DNS-01 validation** (most recommended) |
+| Custom domain + port 80 reachable from the internet | qnap-letsencrypt or acme.sh HTTP-01 |
+| Internal self-signed certificate (no public trust needed) | Generate with openssl and deploy directly to stunnel.pem |
+| Wildcard certificate (*.domain.com) | certbot Docker DNS-01 or acme.sh DNS-01 |
 
 ---
 
-## 十一、安全要求
+## 11. Safety Requirements
 
-- 查询证书状态（openssl x509 -noout）：只读，无需确认
-- 修改 `/etc/stunnel/stunnel.pem`：必须先备份，告知用户，确认后执行
-- 重启 stunnel/Qthttpd：必须确认（会中断所有 HTTPS 连接）
-- 禁止删除 `/etc/stunnel/*.pem` 文件
-- 证书私钥（`.key`）文件权限必须设为 600，不得对外暴露
+- Querying certificate status (openssl x509 -noout): read-only, no confirmation needed
+- Modifying `/etc/stunnel/stunnel.pem`: back it up first, tell the user, and run only after confirmation
+- Restarting stunnel/Qthttpd: confirmation required (it interrupts all HTTPS connections)
+- Never delete `/etc/stunnel/*.pem` files
+- Certificate private key (`.key`) files must have permissions set to 600 and must not be exposed externally

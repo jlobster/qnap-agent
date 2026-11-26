@@ -1,9 +1,9 @@
 #!/bin/sh
 #
-# openlist.sh — qnap-agent OpenList 文件管理工具（Shell + curl 版）
+# openlist.sh — qnap-agent OpenList file management tool (Shell + curl version)
 #
-# 用法: sh openlist.sh <command> [options]
-# 依赖: curl（系统内置）、jq（workspace/tools/jq）
+# Usage: sh openlist.sh <command> [options]
+# Requires: curl (built into the system), jq (workspace/tools/jq)
 #
 # Commands:
 #   login, list, get, mkdir, rename, move, copy, remove,
@@ -16,7 +16,7 @@
 #   dirs, recursive-move, remove-empty-directory, add-offline-download,
 #   driver-list, driver-names
 
-# ── 路径设置 ──────────────────────────────────────────────────────────────────
+# ── Path setup ──────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SKILL_DIR="$(dirname "$SCRIPT_DIR")"
@@ -24,24 +24,24 @@ WORKSPACE_DIR="$(dirname "$(dirname "$SKILL_DIR")")"
 CONFIG_FILE="${SKILL_DIR}/config.json"
 TOOLS_DIR="${WORKSPACE_DIR}/tools"
 
-# jq：优先 tools/jq，其次系统 jq
+# jq: prefer tools/jq, then the system jq
 if [ -x "${TOOLS_DIR}/jq" ]; then
     JQ="${TOOLS_DIR}/jq"
 elif command -v jq >/dev/null 2>&1; then
     JQ="jq"
 else
-    printf '{"code":400,"message":"jq 未找到，请下载到 workspace/tools/jq","data":null}\n'
+    printf '{"code":400,"message":"jq not found, please download it to workspace/tools/jq","data":null}\n'
     exit 1
 fi
 
-# ── 全局状态 ──────────────────────────────────────────────────────────────────
+# ── Global state ──────────────────────────────────────────────────────────────────
 
 BASE_URL=""
 TOKEN=""
 OUTPUT_JSON=0
 OUTPUT_QUIET=0
 
-# ── 配置读写 ──────────────────────────────────────────────────────────────────
+# ── Config read/write ──────────────────────────────────────────────────────────────────
 
 load_config() {
     [ -f "$CONFIG_FILE" ] || return
@@ -64,10 +64,10 @@ _resolve() {
     [ -n "$OPT_URL" ]   && BASE_URL="$OPT_URL"
     [ -n "$OPT_TOKEN" ] && TOKEN="$OPT_TOKEN"
     BASE_URL="${BASE_URL%/}"
-    [ -z "$BASE_URL" ] && _exit_error "未指定 OpenList 地址，请先执行 login 或传入 --url"
+    [ -z "$BASE_URL" ] && _exit_error "OpenList address not specified; run login first or pass --url"
 }
 
-# ── HTTP 工具 ─────────────────────────────────────────────────────────────────
+# ── HTTP helpers ─────────────────────────────────────────────────────────────────
 
 _post() {
     local path="$1" data="$2" timeout="${3:-30}"
@@ -80,7 +80,7 @@ _post() {
         -o "$tmp" \
         "${BASE_URL}${path}" 2>/dev/null \
     && cat "$tmp" \
-    || printf '{"code":998,"message":"连接失败或超时","data":null}'
+    || printf '{"code":998,"message":"Connection failed or timed out","data":null}'
     rm -f "$tmp"
 }
 
@@ -92,7 +92,7 @@ _get() {
         -H "Authorization: ${TOKEN}" \
         --max-time "$timeout" \
         "$url" 2>/dev/null \
-    || printf '{"code":998,"message":"连接失败或超时","data":null}'
+    || printf '{"code":998,"message":"Connection failed or timed out","data":null}'
 }
 
 _put_upload() {
@@ -107,10 +107,10 @@ _put_upload() {
         --max-time 300 \
         -F "file=@${local_file};filename=$(basename "$local_file")" \
         "${BASE_URL}/api/fs/form" 2>/dev/null \
-    || printf '{"code":998,"message":"上传失败","data":null}'
+    || printf '{"code":998,"message":"Upload failed","data":null}'
 }
 
-# ── 输出 ──────────────────────────────────────────────────────────────────────
+# ── Output ──────────────────────────────────────────────────────────────────────
 
 _output() {
     local r="$1"
@@ -141,25 +141,25 @@ _exit_error() {
     exit 1
 }
 
-# ── 命令实现 ──────────────────────────────────────────────────────────────────
+# ── Command implementations ──────────────────────────────────────────────────────────────────
 
 cmd_login() {
-    [ -z "$OPT_URL" ]      && _exit_error "--url 必填"
-    [ -z "$OPT_USERNAME" ] && _exit_error "--username 必填"
-    [ -z "$OPT_PASSWORD" ] && _exit_error "--password 必填"
+    [ -z "$OPT_URL" ]      && _exit_error "--url is required"
+    [ -z "$OPT_USERNAME" ] && _exit_error "--username is required"
+    [ -z "$OPT_PASSWORD" ] && _exit_error "--password is required"
     local url="${OPT_URL%/}"
     local result
     result=$(curl -s -X POST \
         -H "Content-Type: application/json" \
         --max-time 15 \
         -d "{\"username\":\"${OPT_USERNAME}\",\"password\":\"${OPT_PASSWORD}\"}" \
-        "${url}/api/auth/login" 2>/dev/null) || _exit_error "登录请求失败"
+        "${url}/api/auth/login" 2>/dev/null) || _exit_error "Login request failed"
     local code; code=$(printf '%s' "$result" | ${JQ} -r '.code')
     if [ "$code" = "200" ]; then
         local tok; tok=$(printf '%s' "$result" | ${JQ} -r '.data.token')
         save_config "$url" "$OPT_USERNAME" "$tok"
         result=$(${JQ} -n --arg t "$tok" \
-            '{"code":200,"message":"登录成功，凭据已保存","data":{"token":$t}}')
+            '{"code":200,"message":"Login succeeded, credentials saved","data":{"token":$t}}')
     fi
     _output "$result"
 }
@@ -176,20 +176,20 @@ cmd_list() {
 
 cmd_get() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
     _output "$(_post "/api/fs/get" "$(${JQ} -n --arg p "$OPT_PATH" '{"path":$p}')")"
 }
 
 cmd_mkdir() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
     _output "$(_post "/api/fs/mkdir" "$(${JQ} -n --arg p "$OPT_PATH" '{"path":$p}')")"
 }
 
 cmd_rename() {
     _resolve
-    [ -z "$OPT_PATH" ]     && _exit_error "--path 必填"
-    [ -z "$OPT_NEW_NAME" ] && _exit_error "--new-name 必填"
+    [ -z "$OPT_PATH" ]     && _exit_error "--path is required"
+    [ -z "$OPT_NEW_NAME" ] && _exit_error "--new-name is required"
     _output "$(_post "/api/fs/rename" "$(${JQ} -n \
         --arg path "$OPT_PATH" --arg name "$OPT_NEW_NAME" \
         '{"path":$path,"name":$name}')")"
@@ -197,8 +197,8 @@ cmd_rename() {
 
 _move_copy() {
     local endpoint="$1"
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
-    [ -z "$OPT_DST" ]  && _exit_error "--dst 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
+    [ -z "$OPT_DST" ]  && _exit_error "--dst is required"
     local src_dir; src_dir=$(dirname "$OPT_PATH")
     local src_name; src_name=$(basename "$OPT_PATH")
     [ -z "$src_dir" ] && src_dir="/"
@@ -214,7 +214,7 @@ cmd_recursive_move() { _resolve; _move_copy "/api/fs/recursive_move"; }
 
 cmd_remove() {
     _resolve
-    [ -z "$OPT_NAMES" ] && _exit_error "--names 必填"
+    [ -z "$OPT_NAMES" ] && _exit_error "--names is required"
     local dir; dir="${OPT_PATH:-/}"
     local nj; nj=$(printf '%s' "$OPT_NAMES" | \
         ${JQ} -Rc 'split(",") | map(ltrimstr(" ") | rtrimstr(" "))')
@@ -225,7 +225,7 @@ cmd_remove() {
 
 cmd_link() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
     local method; method=$(printf '%s' "${OPT_METHOD:-GET}" | tr '[:lower:]' '[:upper:]')
     _output "$(_post "/api/fs/link" "$(${JQ} -n \
         --arg path "$OPT_PATH" --arg method "$method" \
@@ -234,9 +234,9 @@ cmd_link() {
 
 cmd_upload() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
-    [ -z "$OPT_FILE" ] && _exit_error "--file 必填"
-    [ ! -f "$OPT_FILE" ] && _exit_error "本地文件不存在: $OPT_FILE"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
+    [ -z "$OPT_FILE" ] && _exit_error "--file is required"
+    [ ! -f "$OPT_FILE" ] && _exit_error "Local file does not exist: $OPT_FILE"
     local fp="$OPT_PATH"
     case "$fp" in */) fp="${fp}$(basename "$OPT_FILE")" ;; esac
     _output "$(_put_upload "$fp" "$OPT_FILE" "${OPT_REPLACE:-false}" "${OPT_ASYNC_UPLOAD:-false}")"
@@ -244,7 +244,7 @@ cmd_upload() {
 
 cmd_search() {
     _resolve
-    [ -z "$OPT_KEYWORD" ] && _exit_error "--keyword 必填"
+    [ -z "$OPT_KEYWORD" ] && _exit_error "--keyword is required"
     local path="${OPT_PATH:-/}" kw="$OPT_KEYWORD"
     local page="${OPT_PAGE:-1}" per_page="${OPT_PER_PAGE:-50}"
     local max_depth="${OPT_MAX_DEPTH:-6}" use_api="${OPT_USE_API:-1}"
@@ -292,7 +292,7 @@ _traverse_search() {
         code=$(printf '%s' "$resp" | ${JQ} -r '.code // 0')
         [ "$code" != "200" ] && continue
 
-        # 输出匹配文件（紧凑 JSON，写入结果文件）
+        # Output matching files (compact JSON, written to the result file)
         printf '%s' "$resp" | ${JQ} -c \
             --arg kw "$kw_lower" --arg parent "$cur" '
             .data.content[]? |
@@ -300,7 +300,7 @@ _traverse_search() {
             select((.name | ascii_downcase) | contains($kw))
         ' >> "$outfile" 2>/dev/null || true
 
-        # 子目录加入队列
+        # Add subdirectories to the queue
         if [ "$depth" -lt "$max_depth" ]; then
             local nd=$(( depth + 1 ))
             printf '%s' "$resp" | ${JQ} -r \
@@ -327,15 +327,15 @@ cmd_dirs() {
 
 cmd_remove_empty_directory() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
     _output "$(_post "/api/fs/remove_empty_directory" \
         "$(${JQ} -n --arg src_dir "$OPT_PATH" '{"src_dir":$src_dir}')")"
 }
 
 cmd_batch_rename() {
     _resolve
-    [ -z "$OPT_SRC_DIR" ]      && _exit_error "--src-dir 必填"
-    [ -z "$OPT_RENAME_PAIRS" ] && _exit_error "--rename-pairs 必填"
+    [ -z "$OPT_SRC_DIR" ]      && _exit_error "--src-dir is required"
+    [ -z "$OPT_RENAME_PAIRS" ] && _exit_error "--rename-pairs is required"
     local pj; pj=$(printf '%s' "$OPT_RENAME_PAIRS" | ${JQ} -Rc '
         split(",") | map(ltrimstr(" ") | split(":") |
         select(length >= 2) | {"src_name":.[0],"new_name":.[1]})')
@@ -346,9 +346,9 @@ cmd_batch_rename() {
 
 cmd_regex_rename() {
     _resolve
-    [ -z "$OPT_SRC_DIR" ]   && _exit_error "--src-dir 必填"
-    [ -z "$OPT_SRC_REGEX" ] && _exit_error "--src-regex 必填"
-    [ -z "$OPT_DST_REGEX" ] && _exit_error "--dst-regex 必填"
+    [ -z "$OPT_SRC_DIR" ]   && _exit_error "--src-dir is required"
+    [ -z "$OPT_SRC_REGEX" ] && _exit_error "--src-regex is required"
+    [ -z "$OPT_DST_REGEX" ] && _exit_error "--dst-regex is required"
     _output "$(_post "/api/fs/regex_rename" "$(${JQ} -n \
         --arg src_dir "$OPT_SRC_DIR" \
         --arg src_name_regex "$OPT_SRC_REGEX" \
@@ -358,8 +358,8 @@ cmd_regex_rename() {
 
 cmd_add_offline_download() {
     _resolve
-    [ -z "$OPT_PATH" ] && _exit_error "--path 必填"
-    [ -z "$OPT_URLS" ] && _exit_error "--urls 必填"
+    [ -z "$OPT_PATH" ] && _exit_error "--path is required"
+    [ -z "$OPT_URLS" ] && _exit_error "--urls is required"
     local uj; uj=$(printf '%s' "$OPT_URLS" | ${JQ} -Rc 'split(",") | map(ltrimstr(" "))')
     local tool=""; [ -n "$OPT_TOOLS" ] && tool=$(printf '%s' "$OPT_TOOLS" | cut -d',' -f1)
     _output "$(_post "/api/fs/add_offline_download" "$(${JQ} -n \
@@ -369,7 +369,7 @@ cmd_add_offline_download() {
         '{"path":$path,"urls":$urls,"tool":$tool,"delete_policy":$dp,"thread_count":$tc}')")"
 }
 
-# ── 分享管理 ──────────────────────────────────────────────────────────────────
+# ── Share management ──────────────────────────────────────────────────────────────────
 
 _inject_share_link() {
     ${JQ} --arg base "$BASE_URL" '
@@ -390,29 +390,29 @@ cmd_share_list() {
     | _inject_share_link)"
 }
 cmd_share_get() {
-    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"
+    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"
     _output "$(_get "/api/share/get" "id=${OPT_ID}" | _inject_share_link)"
 }
 cmd_share_create() {
-    _resolve; [ -z "$OPT_FILES" ] && _exit_error "--files 必填"
+    _resolve; [ -z "$OPT_FILES" ] && _exit_error "--files is required"
     local fj; fj=$(printf '%s' "$OPT_FILES" | ${JQ} -Rc 'split(",") | map(ltrimstr(" "))')
     local d; d=$(${JQ} -n --argjson files "$fj" '{"files":$files}')
     [ -n "$OPT_PASSWORD" ] && d=$(printf '%s' "$d" | ${JQ} --arg pwd "$OPT_PASSWORD" '. + {"pwd":$pwd}')
     _output "$(_post "/api/share/create" "$d" | _inject_share_link)"
 }
 cmd_share_update() {
-    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"
+    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"
     local d; d=$(${JQ} -n --arg id "$OPT_ID" '{"id":$id}')
     [ -n "$OPT_PASSWORD" ]  && d=$(printf '%s' "$d" | ${JQ} --arg v "$OPT_PASSWORD" '. + {"pwd":$v}')
     [ -n "$OPT_EXPIRE_AT" ] && d=$(printf '%s' "$d" | ${JQ} --arg v "$OPT_EXPIRE_AT" '. + {"expires":$v}')
     _output "$(_post "/api/share/update" "$d")"
 }
 cmd_share_delete() {
-    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"
+    _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"
     _output "$(_post "/api/share/delete" "$(${JQ} -n --arg id "$OPT_ID" '{"id":$id}')")"
 }
 
-# ── 索引管理 ──────────────────────────────────────────────────────────────────
+# ── Index management ──────────────────────────────────────────────────────────────────
 
 cmd_index_build()    { _resolve; _output "$(_post "/api/admin/index/build" \
     "$([ "${OPT_ASYNC:-0}" = "1" ] && echo '{"async":true}' || echo '{}')" 120)"; }
@@ -425,7 +425,7 @@ cmd_index_update()   {
 cmd_index_clear()    { _resolve; _output "$(_post "/api/admin/index/clear" '{}')"; }
 cmd_index_progress() { _resolve; _output "$(_get "/api/admin/index/progress")"; }
 
-# ── 设置管理 ──────────────────────────────────────────────────────────────────
+# ── Settings management ──────────────────────────────────────────────────────────────────
 
 cmd_settings_list() {
     _resolve
@@ -433,28 +433,28 @@ cmd_settings_list() {
     _output "$(_get "/api/admin/setting/list" "$q")"
 }
 cmd_settings_get() {
-    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key 必填"
+    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key is required"
     _output "$(_get "/api/admin/setting/get" "key=${OPT_KEY}")"
 }
 cmd_settings_save() {
-    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key 必填"; [ -z "$OPT_VALUE" ] && _exit_error "--value 必填"
-    # API 期望数组格式: [{"key":"...","value":"..."}]
+    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key is required"; [ -z "$OPT_VALUE" ] && _exit_error "--value is required"
+    # The API expects an array format: [{"key":"...","value":"..."}]
     _output "$(_post "/api/admin/setting/save" "$(${JQ} -n \
         --arg k "$OPT_KEY" --arg v "$OPT_VALUE" \
         '[{"key":$k,"value":$v}]')")"
 }
 cmd_settings_delete() {
-    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key 必填"
+    _resolve; [ -z "$OPT_KEY" ] && _exit_error "--key is required"
     _output "$(_post "/api/admin/setting/delete" "$(${JQ} -n --arg k "$OPT_KEY" '{"key":$k}')")"
 }
 
-# ── 存储管理 ──────────────────────────────────────────────────────────────────
+# ── Storage management ──────────────────────────────────────────────────────────────────
 
 cmd_storage_list()     { _resolve; _output "$(_get "/api/admin/storage/list")"; }
-cmd_storage_get()      { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"; _output "$(_get "/api/admin/storage/get" "id=${OPT_ID}")"; }
-cmd_storage_enable()   { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"; _output "$(_post "/api/admin/storage/enable"  "{\"id\":${OPT_ID}}")"; }
-cmd_storage_disable()  { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"; _output "$(_post "/api/admin/storage/disable" "{\"id\":${OPT_ID}}")"; }
-cmd_storage_delete()   { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id 必填"; _output "$(_post "/api/admin/storage/delete"  "{\"id\":${OPT_ID}}")"; }
+cmd_storage_get()      { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"; _output "$(_get "/api/admin/storage/get" "id=${OPT_ID}")"; }
+cmd_storage_enable()   { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"; _output "$(_post "/api/admin/storage/enable"  "{\"id\":${OPT_ID}}")"; }
+cmd_storage_disable()  { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"; _output "$(_post "/api/admin/storage/disable" "{\"id\":${OPT_ID}}")"; }
+cmd_storage_delete()   { _resolve; [ -z "$OPT_ID" ] && _exit_error "--id is required"; _output "$(_post "/api/admin/storage/delete"  "{\"id\":${OPT_ID}}")"; }
 cmd_storage_load_all() { _resolve; _output "$(_post "/api/admin/storage/load_all" '{}')"; }
 cmd_driver_list()      { _resolve; _output "$(_get "/api/admin/driver/list")"; }
 cmd_driver_names()     { _resolve; _output "$(_get "/api/admin/driver/names")"; }
@@ -467,13 +467,13 @@ cmd_storage_create() {
     _output "$(_post "/api/admin/storage/create" "$d")"
 }
 cmd_storage_update() {
-    _resolve; [ -z "$OPT_CONFIG" ] && _exit_error "--config 必填"
+    _resolve; [ -z "$OPT_CONFIG" ] && _exit_error "--config is required"
     local d="$OPT_CONFIG"
     [ -n "$OPT_ID" ] && d=$(printf '%s' "$d" | ${JQ} --argjson id "$OPT_ID" '. + {"id":$id}')
     _output "$(_post "/api/admin/storage/update" "$d")"
 }
 
-# ── 参数解析 ──────────────────────────────────────────────────────────────────
+# ── Argument parsing ──────────────────────────────────────────────────────────────────
 
 OPT_URL="" OPT_TOKEN="" OPT_PATH="" OPT_DST="" OPT_NEW_NAME="" OPT_NAMES=""
 OPT_PAGE="" OPT_PER_PAGE="" OPT_REFRESH="false" OPT_KEYWORD="" OPT_METHOD=""
@@ -534,10 +534,10 @@ parse_args() {
     done
 }
 
-# ── 入口 ──────────────────────────────────────────────────────────────────────
+# ── Entry point ──────────────────────────────────────────────────────────────────────
 
 main() {
-    [ $# -eq 0 ] && { printf '用法: sh openlist.sh <command> [options]\n'; exit 1; }
+    [ $# -eq 0 ] && { printf 'Usage: sh openlist.sh <command> [options]\n'; exit 1; }
     local cmd="$1"; shift
     parse_args "$@"
 
@@ -582,7 +582,7 @@ main() {
         add-offline-download)    cmd_add_offline_download ;;
         driver-list)             cmd_driver_list ;;
         driver-names)            cmd_driver_names ;;
-        *) _exit_error "未知命令: $cmd" ;;
+        *) _exit_error "Unknown command: $cmd" ;;
     esac
 }
 

@@ -1,66 +1,66 @@
-# QNAP File Station API — 基础文件操作
+# QNAP File Station API — Basic File Operations
 
-> 基础路径：`http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
-> 所有请求必须附带 `&sid=${sid}`
+> Base path: `http://IP:8080/cgi-bin/filemanager/utilRequest.cgi`
+> Every request must include `&sid=${sid}`
 
 ---
 
-## 1. 创建文件夹（createdir）
+## 1. Create a Folder (createdir)
 
-### 请求
+### Request
 ```bash
 GET .../utilRequest.cgi
   ?func=createdir
   &sid=${sid}
-  &dest_path=${parent_path}     # 父目录路径，如 /Public
-  &dest_folder=${folder_name}   # 要创建的文件夹名
+  &dest_path=${parent_path}     # Parent directory path, e.g. /Public
+  &dest_folder=${folder_name}   # Name of the folder to create
 ```
 
-### 参数说明
+### Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Description |
 |------|------|------|
-| `dest_path` | 是 | 父目录路径，例如 `/Public` 或 `/homes/admin` |
-| `dest_folder` | 是 | 新文件夹名称 |
+| `dest_path` | Yes | Parent directory path, e.g. `/Public` or `/homes/admin` |
+| `dest_folder` | Yes | New folder name |
 
-### 返回值
+### Response
 ```json
 {
   "status": 1,
   "func": "createdir",
-  "path": "/Public/新文件夹"
+  "path": "/Public/New Folder"
 }
 ```
 
-**status 说明**
+**status values**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `1` | 创建成功 |
-| `0` | 失败（权限不足或路径不存在） |
-| `2` | 文件夹已存在 |
+| `1` | Created successfully |
+| `0` | Failed (insufficient permissions or path does not exist) |
+| `2` | Folder already exists |
 
 ---
 
-## 2. 重命名（rename）
+## 2. Rename (rename)
 
-### 请求
+### Request
 ```bash
 GET .../utilRequest.cgi
   ?func=rename
   &sid=${sid}
-  &path=${file_or_folder_path}   # 要重命名的完整路径
-  &newname=${new_name}           # 新名称（不含路径）
+  &path=${file_or_folder_path}   # Full path of the item to rename
+  &newname=${new_name}           # New name (without path)
 ```
 
-### 参数说明
+### Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Description |
 |------|------|------|
-| `path` | 是 | 目标文件或文件夹完整路径，如 `/Public/old_name.txt` |
-| `newname` | 是 | 新名称，如 `new_name.txt` |
+| `path` | Yes | Full path of the target file or folder, e.g. `/Public/old_name.txt` |
+| `newname` | Yes | New name, e.g. `new_name.txt` |
 
-### 返回值
+### Response
 ```json
 {
   "status": 1,
@@ -68,45 +68,45 @@ GET .../utilRequest.cgi
 }
 ```
 
-**status 说明**
+**status values**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `1` | 重命名成功 |
-| `2` | 新名称已存在 |
-| `4` | 无权限 |
-| `5` | 名称包含非法字符 |
+| `1` | Renamed successfully |
+| `2` | New name already exists |
+| `4` | No permission |
+| `5` | Name contains illegal characters |
 
 ---
 
-## 3. 复制文件/文件夹（copy）
+## 3. Copy Files/Folders (copy)
 
-### 请求
+### Request
 ```bash
 GET .../utilRequest.cgi
   ?func=copy
   &sid=${sid}
-  &path=${src_path}              # 源路径（支持多个，用逗号分隔）
-  &dest_path=${dest_path}        # 目标目录路径
-  &overwrite=${0/1}              # 1=覆盖同名文件
+  &path=${src_path}              # Source path (multiple allowed, comma-separated)
+  &dest_path=${dest_path}        # Destination directory path
+  &overwrite=${0/1}              # 1=overwrite files with the same name
 ```
 
-### 批量复制（多个源）
+### Batch copy (multiple sources)
 ```bash
-# 多文件路径用 path[]=xxx 方式传递（POST 表单）或逗号分隔
+# Pass multiple file paths as path[]=xxx (POST form) or comma-separated
 POST .../utilRequest.cgi
 Body: func=copy&sid=${sid}&path[]=../file1.txt&path[]=/Public/file2.txt&dest_path=/Backup&overwrite=0
 ```
 
-### 参数说明
+### Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Description |
 |------|------|------|
-| `path` | 是 | 源文件或文件夹路径，多个用数组形式 `path[]=...` |
-| `dest_path` | 是 | 目标目录路径 |
-| `overwrite` | 否 | `1`=覆盖同名；`0`=不覆盖（默认） |
+| `path` | Yes | Source file or folder path; for multiple, use the array form `path[]=...` |
+| `dest_path` | Yes | Destination directory path |
+| `overwrite` | No | `1`=overwrite files with the same name; `0`=do not overwrite (default) |
 
-### 返回值
+### Response
 ```json
 {
   "status": 1,
@@ -115,9 +115,9 @@ Body: func=copy&sid=${sid}&path[]=../file1.txt&path[]=/Public/file2.txt&dest_pat
 }
 ```
 
-> `pid` 为后台任务 ID，可用 `func=get_copy_status&pid=12345` 查询进度
+> `pid` is the background task ID; check progress with `func=get_copy_status&pid=12345`
 
-### 查询复制进度
+### Check copy progress
 ```bash
 GET .../utilRequest.cgi
   ?func=get_copy_status
@@ -125,7 +125,7 @@ GET .../utilRequest.cgi
   &pid=${pid}
 ```
 
-**返回值**
+**Response**
 ```json
 {
   "status": 1,
@@ -141,27 +141,27 @@ GET .../utilRequest.cgi
 
 ---
 
-## 4. 移动文件/文件夹（move）
+## 4. Move Files/Folders (move)
 
-### 请求
+### Request
 ```bash
 GET .../utilRequest.cgi
   ?func=move
   &sid=${sid}
-  &path=${src_path}              # 源路径
-  &dest_path=${dest_path}        # 目标目录路径
+  &path=${src_path}              # Source path
+  &dest_path=${dest_path}        # Destination directory path
   &overwrite=${0/1}
 ```
 
-### 参数说明
+### Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Description |
 |------|------|------|
-| `path` | 是 | 源文件或文件夹路径，多个用 `path[]=` |
-| `dest_path` | 是 | 目标目录路径 |
-| `overwrite` | 否 | `1`=覆盖同名；`0`=不覆盖（默认） |
+| `path` | Yes | Source file or folder path; for multiple, use `path[]=` |
+| `dest_path` | Yes | Destination directory path |
+| `overwrite` | No | `1`=overwrite files with the same name; `0`=do not overwrite (default) |
 
-### 返回值
+### Response
 ```json
 {
   "status": 1,
@@ -172,39 +172,39 @@ GET .../utilRequest.cgi
 
 ---
 
-## 5. 删除文件/文件夹（delete）
+## 5. Delete Files/Folders (delete)
 
-> ⚠️ **最重要的操作！请务必区分两种删除模式！**
+> ⚠️ **The most important operation! Always distinguish between the two delete modes!**
 
-### 5.1 安全删除 — 进入回收站（推荐 picoclaw 使用）
+### 5.1 Safe delete — moves to the Recycle Bin (recommended for picoclaw)
 
 ```bash
 GET .../utilRequest.cgi
   ?func=delete
   &sid=${sid}
-  &path=${path}                  # 要删除的路径（多个用 path[]=）
+  &path=${path}                  # Path to delete (use path[]= for multiple)
 ```
 
-**不传 `force` 参数，或设置 `force=0`，文件将进入网络回收站，可以恢复。**
+**If you omit the `force` parameter or set `force=0`, the files go to the network Recycle Bin and can be restored.**
 
-### 5.2 永久删除 — 不可恢复（禁止 picoclaw 使用）
+### 5.2 Permanent delete — not recoverable (picoclaw is forbidden from using this)
 
 ```bash
 GET .../utilRequest.cgi
   ?func=delete
   &sid=${sid}
   &path=${path}
-  &force=1                       # ← 这个参数会绕过回收站！永久删除！
+  &force=1                       # ← This parameter bypasses the Recycle Bin! Permanent delete!
 ```
 
-### 参数说明
+### Parameters
 
-| 参数 | 必填 | 说明 |
+| Parameter | Required | Description |
 |------|------|------|
-| `path` | 是 | 要删除的文件或文件夹路径，多个用 `path[]=` |
-| `force` | 否 | `1`=永久删除（绕过回收站）；`0`或不传=进入回收站 |
+| `path` | Yes | Path of the file or folder to delete; for multiple, use `path[]=` |
+| `force` | No | `1`=permanent delete (bypasses the Recycle Bin); `0` or omitted=move to the Recycle Bin |
 
-### 返回值
+### Response
 ```json
 {
   "status": 1,
@@ -213,7 +213,7 @@ GET .../utilRequest.cgi
 }
 ```
 
-### 查询删除进度
+### Check delete progress
 ```bash
 GET .../utilRequest.cgi
   ?func=get_del_status
@@ -221,7 +221,7 @@ GET .../utilRequest.cgi
   &pid=${pid}
 ```
 
-**返回值**
+**Response**
 ```json
 {
   "status": 1,
@@ -236,7 +236,7 @@ GET .../utilRequest.cgi
 
 ---
 
-## 6. 打开/获取文件查看器（open_file / get_viewer）
+## 6. Open/Get a File Viewer (open_file / get_viewer)
 
 ### open_file
 ```bash
@@ -246,7 +246,7 @@ GET .../utilRequest.cgi
   &path=${file_path}
 ```
 
-返回适合该文件的查看器 URL。
+Returns the viewer URL suited to the file.
 
 ### get_viewer
 ```bash
@@ -257,18 +257,18 @@ GET .../utilRequest.cgi
   &type=${viewer_type}
 ```
 
-**viewer_type 可选值**
+**viewer_type options**
 
-| 值 | 说明 |
+| Value | Description |
 |----|------|
-| `photo` | 图片查看器 |
-| `video` | 视频播放器 |
-| `music` | 音乐播放器 |
-| `doc` | 文档查看器 |
+| `photo` | Photo viewer |
+| `video` | Video player |
+| `music` | Music player |
+| `doc` | Document viewer |
 
 ---
 
-## 7. Python 示例代码
+## 7. Python Example Code
 
 ```python
 import requests
@@ -284,43 +284,43 @@ class QNAPFileOps:
         return resp.json()
     
     def create_dir(self, parent_path: str, folder_name: str) -> dict:
-        """创建文件夹"""
+        """Create a folder"""
         return self._get({'func': 'createdir', 'dest_path': parent_path, 'dest_folder': folder_name})
     
     def rename(self, path: str, new_name: str) -> dict:
-        """重命名文件或文件夹"""
+        """Rename a file or folder"""
         return self._get({'func': 'rename', 'path': path, 'newname': new_name})
     
     def copy(self, src_paths: list, dest_path: str, overwrite=False) -> dict:
-        """复制文件/文件夹到目标目录"""
+        """Copy files/folders to the destination directory"""
         params = {'func': 'copy', 'dest_path': dest_path, 'overwrite': 1 if overwrite else 0}
         resp = requests.get(self.base_url, params={**params, 'sid': self.sid,
                             **{f'path[{i}]': p for i, p in enumerate(src_paths)}})
         return resp.json()
     
     def move(self, src_paths: list, dest_path: str, overwrite=False) -> dict:
-        """移动文件/文件夹到目标目录"""
+        """Move files/folders to the destination directory"""
         params = {'func': 'move', 'dest_path': dest_path, 'overwrite': 1 if overwrite else 0}
         resp = requests.get(self.base_url, params={**params, 'sid': self.sid,
                             **{f'path[{i}]': p for i, p in enumerate(src_paths)}})
         return resp.json()
     
     def safe_delete(self, paths: list) -> dict:
-        """安全删除：文件进入回收站（推荐）"""
-        # 注意：绝不添加 force=1 参数！
+        """Safe delete: files go to the Recycle Bin (recommended)"""
+        # Note: never add the force=1 parameter!
         params = {'func': 'delete'}
         resp = requests.get(self.base_url, params={**params, 'sid': self.sid,
                             **{f'path[{i}]': p for i, p in enumerate(paths)}})
         return resp.json()
     
     def permanent_delete(self, paths: list) -> dict:
-        """永久删除：不可恢复！仅在明确需要时使用"""
+        """Permanent delete: not recoverable! Use only when explicitly required"""
         params = {'func': 'delete', 'force': 1}
         resp = requests.get(self.base_url, params={**params, 'sid': self.sid,
                             **{f'path[{i}]': p for i, p in enumerate(paths)}})
         return resp.json()
     
     def get_delete_status(self, pid: str) -> dict:
-        """查询删除任务进度"""
+        """Check the progress of a delete task"""
         return self._get({'func': 'get_del_status', 'pid': pid})
 ```

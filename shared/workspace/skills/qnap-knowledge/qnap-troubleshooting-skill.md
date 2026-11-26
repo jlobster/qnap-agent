@@ -1,276 +1,276 @@
 ---
 name: qnap-troubleshooting
-description: QNAP NAS 常见故障诊断与解决方案。涵盖启动故障、存储故障、网络连接故障、QPKG 应用故障、Docker 故障和系统性能故障，并附真实案例处理流程。
+description: Diagnosis and solutions for common QNAP NAS failures. Covers boot failures, storage failures, network connectivity failures, QPKG app failures, Docker failures, and system performance failures, with real-world case handling flows.
 ---
 
-# QNAP 故障排查综合指南
+# QNAP Troubleshooting Guide
 
-> 适用范围：QTS 5.x / 4.5.x 各类故障排查
-> 适用场景：NAS 异常、服务中断、存储报警、网络不通
-
----
-
-## 一、启动类故障
-
-### 1.1 NAS 完全不通电
-
-**排查步骤：**
-
-```text
-1. 确认电源线两端都插紧
-2. 换插座测试
-3. 检查适配器规格和外观（鼓包/焦糊）
-4. 拔掉所有硬盘，只保留电源线后尝试开机
-5. 拔掉电源线，按住电源键 30 秒释放静电，再插电尝试
-```
-
-**LPC 时钟老化问题（TS-x51/x53 机型）：**
-- 症状：开机风扇转一下就停，滴一声后无反应
-- 原因：LPC 时钟芯片老化，约使用 5-8 年后出现
-- 解决：送修更换 LPC 时钟芯片
-
-### 1.2 卡在 QNAP Logo 界面
-
-```text
-情况 A：硬盘问题 → 拔掉所有硬盘后尝试启动（能进入 → 某块硬盘有问题）
-情况 B：固件损坏 → Qfinder Pro → 固件更新 → 强制更新
-情况 C：内存兼容性 → 拔除非原配内存条
-情况 D：RAID 损坏 → 联系 QNAP 客服
-```
-
-### 1.3 登录界面报错"凭据不正确"
-
-常见于 QTS 5.2.2 升级后：
-
-```text
-修复方案 A：Qfinder Pro → 找到 NAS → 重置网络和安全设置
-修复方案 B：回退到 QTS 5.2.1（从 QNAP 官网下载固件 → Qfinder 强制刷新）
-修复方案 C（最后手段）：NAS 背面 Reset 按钮长按 10 秒（清除配置，不删数据）
-```
+> Scope: troubleshooting all kinds of failures on QTS 5.x / 4.5.x
+> Use cases: NAS abnormalities, service outages, storage alarms, network unreachable
 
 ---
 
-## 二、存储类故障
+## 1. Boot Failures
 
-### 2.1 RAID 降级警告
+### 1.1 NAS has no power at all
+
+**Troubleshooting steps:**
+
+```text
+1. Confirm the power cable is plugged in firmly at both ends
+2. Try a different outlet
+3. Check the adapter's specifications and appearance (bulging/burnt)
+4. Remove all hard drives, leave only the power cable, and try to power on
+5. Unplug the power cable, hold the power button for 30 seconds to discharge static, then plug in and try again
+```
+
+**LPC clock aging problem (TS-x51/x53 models):**
+- Symptom: the fan spins briefly at power-on then stops, one beep, then no response
+- Cause: the LPC clock chip ages, appearing after about 5-8 years of use
+- Fix: send it in for repair to replace the LPC clock chip
+
+### 1.2 Stuck at the QNAP logo screen
+
+```text
+Case A: hard drive problem → remove all hard drives and try to boot (if it boots → one of the drives has a problem)
+Case B: corrupted firmware → Qfinder Pro → firmware update → force update
+Case C: memory compatibility → remove any non-original memory modules
+Case D: RAID corruption → contact QNAP support
+```
+
+### 1.3 Login page reports "incorrect credentials"
+
+Common after upgrading to QTS 5.2.2:
+
+```text
+Fix A: Qfinder Pro → find the NAS → reset network and security settings
+Fix B: roll back to QTS 5.2.1 (download the firmware from the QNAP website → force-flash with Qfinder)
+Fix C (last resort): hold the Reset button on the back of the NAS for 10 seconds (clears configuration, does not delete data)
+```
+
+---
+
+## 2. Storage Failures
+
+### 2.1 RAID degraded warning
 
 ```sh
-# 查看当前 RAID 状态
+# View the current RAID state
 cat /proc/mdstat
 
-# 查看详细信息
+# View details
 for md in /dev/md*; do
     echo "=== ${md} ==="
     mdadm --detail "${md}" 2>/dev/null | grep -E 'State|Active|Failed|Rebuild'
 done
 ```
 
-**处理原则：**
-1. 不要在降级状态下随意拔盘
-2. 先确认哪块是故障盘（`mdadm --detail` 中 State: faulty）
-3. 更换故障盘后，RAID 会自动重建
-4. 重建期间 NAS 性能下降，避免大量读写
+**Handling principles:**
+1. Do not pull disks at random while degraded
+2. First confirm which disk is the failed one (State: faulty in `mdadm --detail`)
+3. After replacing the failed disk, the RAID rebuilds automatically
+4. During the rebuild NAS performance drops; avoid heavy reads and writes
 
-### 2.2 存储池只读模式
+### 2.2 Storage pool read-only mode
 
 ```sh
-# 确认只读状态
+# Confirm the read-only state
 df -h
 mount | grep -E 'ro[,\)]'
 
-# 解除只读（删除快照后）
+# Clear read-only (after deleting snapshots)
 /etc/init.d/init_lvm.sh
 
-# 文件系统检查（GUI 操作）
-# 存储与快照 → 右击卷 → 管理 → 操作 → 检查文件系统
+# File system check (GUI)
+# Storage & Snapshots → right-click the volume → Manage → Action → Check File System
 ```
 
-> 详细流程参考：`qnap-snapshot-recovery-skill.md`
+> For the detailed flow see: `qnap-snapshot-recovery-skill.md`
 
-### 2.3 磁盘指示灯异常
+### 2.3 Abnormal disk indicator lights
 
-| 灯状态 | 可能原因 | 处理方式 |
+| Light state | Possible cause | Action |
 |---|---|---|
-| 常亮橙色 | RAID 降级 | 立即更换故障盘 |
-| 快速闪烁红色 | 磁盘 I/O 错误 | SMART 检查，准备换盘 |
-| 持续高频闪烁 | RAID 重建中 | 等待重建完成 |
-| 灭灯但磁盘存在 | 磁盘未识别 | 重新插拔，检查接口 |
+| Solid orange | RAID degraded | Replace the failed disk immediately |
+| Fast red blinking | Disk I/O error | Check SMART, prepare to replace the disk |
+| Continuous rapid blinking | RAID rebuilding | Wait for the rebuild to finish |
+| Light off but disk present | Disk not detected | Reseat it, check the connector |
 
 ---
 
-## 三、网络连接故障
+## 3. Network Connectivity Failures
 
-### 3.1 无法通过 SMB 访问
+### 3.1 Cannot access via SMB
 
 ```sh
-# 1. 服务状态
+# 1. Service status
 /etc/init.d/smbd status 2>/dev/null
 ss -tlnp | grep ':445'
 
-# 2. 配置检查
+# 2. Configuration check
 testparm 2>/dev/null | head -20
 
-# 3. 防火墙检查
+# 3. Firewall check
 iptables -L INPUT -n | grep -E '445|139'
 ```
 
-**Windows 11 24H2 用户：**
-- 可能是 SMB 签名策略导致速度下降（参见 qnap-network-skill.md）
+**Windows 11 24H2 users:**
+- The SMB signing policy may be slowing things down (see qnap-network-skill.md)
 
-### 3.2 Docker 容器无法访问外网
+### 3.2 Docker container cannot reach the internet
 
 ```sh
-# 检查 Docker 网络
+# Check the Docker network
 docker network inspect bridge | grep -E 'Subnet|Gateway'
 
-# 检查容器 DNS
-docker exec <容器名> cat /etc/resolv.conf
-docker exec <容器名> ping -c 3 8.8.8.8
+# Check the container DNS
+docker exec <container-name> cat /etc/resolv.conf
+docker exec <container-name> ping -c 3 8.8.8.8
 ```
 
-解决：在 Compose 中指定 DNS 服务器（`dns: [8.8.8.8, 1.1.1.1]`）
+Fix: specify DNS servers in Compose (`dns: [8.8.8.8, 1.1.1.1]`)
 
-### 3.3 SSH 连接被拒绝
+### 3.3 SSH connection refused
 
 ```sh
-# 检查 SSH 服务
+# Check the SSH service
 ss -tlnp | grep ':22'
 cat /etc/ssh/sshd_config | grep -E 'Port|PermitRoot|MaxAuth'
 
-# 检查 IP 访问保护（是否 IP 被封锁）
-# 控制台 → 安全 → IP 访问保护 → 查看封锁列表
+# Check IP access protection (whether the IP has been blocked)
+# Control Panel → Security → IP Access Protection → view the block list
 ```
 
 ---
 
-## 四、QPKG 应用故障
+## 4. QPKG App Failures
 
-### 4.1 应用无法启动
+### 4.1 App will not start
 
 ```sh
-# 通用排查流程
-QPKG_NAME="<应用名>"
+# General troubleshooting flow
+QPKG_NAME="<app-name>"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf 2>/dev/null)
 
-# 1. 确认安装
-[ -z "${QPKG_ROOT}" ] && echo "未安装" || echo "路径: ${QPKG_ROOT}"
+# 1. Confirm it is installed
+[ -z "${QPKG_ROOT}" ] && echo "Not installed" || echo "Path: ${QPKG_ROOT}"
 
-# 2. 确认启用状态
+# 2. Confirm the enabled state
 /sbin/getcfg ${QPKG_NAME} Enable -f /etc/config/qpkg.conf
 
-# 3. 查看启动脚本
+# 3. View the startup script
 ls "${QPKG_ROOT}"/*.sh 2>/dev/null
 cat "${QPKG_ROOT}/${QPKG_NAME}.sh" 2>/dev/null | head -30
 
-# 4. 查看日志
+# 4. View the logs
 ls "${QPKG_ROOT}"/log/ 2>/dev/null
 ls "${QPKG_ROOT}"/logs/ 2>/dev/null
 tail -50 "${QPKG_ROOT}"/log/*.log 2>/dev/null | head -80
 
-# 5. 系统日志
+# 5. System log
 grep -i "${QPKG_NAME}" /var/log/messages | tail -20
 ```
 
-### 4.2 Container Station 故障
+### 4.2 Container Station failures
 
 ```sh
 QPKG_NAME="container-station"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 
-# PATH 问题（CS3 升级后）
+# PATH problem (after the CS3 upgrade)
 export PATH=$PATH:${QPKG_ROOT}/bin:${QPKG_ROOT}/usr/local/lib/docker/cli-plugins
 
-# 验证 docker compose 可用
+# Verify docker compose is available
 docker compose version
 
-# CS3 项目路径
+# CS3 project path
 ls /share/Container/container-station-data/application/
 ```
 
 ---
 
-## 五、性能类故障
+## 5. Performance Failures
 
-### 5.1 NAS 整体变慢
+### 5.1 NAS slow overall
 
 ```sh
-# CPU 负载
+# CPU load
 uptime
 top -b -n 1 | head -20
 
-# 内存
+# Memory
 free -m
 
-# 磁盘 I/O
+# Disk I/O
 iostat -x 1 5 2>/dev/null
 
-# 查找高资源进程
+# Find high-resource processes
 ps aux --sort=-%cpu | head -15
 ps aux --sort=-%mem | head -15
 
-# Docker 资源
+# Docker resources
 docker stats --no-stream
 ```
 
-**常见原因：**
-- 媒体扫描（Photo Station/Music Station 后台扫描）
-- RAID 重建
-- 快照操作
-- Docker 容器内存泄漏
+**Common causes:**
+- Media scanning (Photo Station/Music Station background scans)
+- RAID rebuild
+- Snapshot operations
+- Docker container memory leaks
 
-### 5.2 磁盘 I/O 持续 100%
+### 5.2 Disk I/O constantly at 100%
 
 ```sh
-# 查看各磁盘 I/O
+# View I/O per disk
 iostat -x 5 3
 
-# 查看进程磁盘访问
+# View which processes are accessing the disk
 lsof /share/CACHEDEV1_DATA/ 2>/dev/null | awk '{print $1}' | sort | uniq -c | sort -rn | head -10
 
-# 检查是否有 RAID 重建
+# Check whether a RAID rebuild is running
 cat /proc/mdstat | grep -E 'rebuild|recovery|resync'
 ```
 
-### 5.3 OOM（内存不足）
+### 5.3 OOM (out of memory)
 
 ```sh
-# 查看 OOM 事件
+# View OOM events
 grep -i 'OOM\|out of memory\|killed process' /var/log/messages | tail -10
 dmesg | grep -i 'OOM\|out of memory' | tail -5
 ```
 
-解决：通过 Docker `deploy.resources.limits.memory` 限制容器内存，或停止不必要的服务。
+Fix: limit container memory through Docker `deploy.resources.limits.memory`, or stop unnecessary services.
 
 ---
 
-## 六、已知 Bug 速查
+## 6. Known Bug Quick Reference
 
-| 版本 | 问题 | 解决方法 |
+| Version | Problem | Fix |
 |---|---|---|
-| QTS 5.2.2 Build 20241114 | 升级后无法登录 | 回退到 5.2.1 或 Qfinder 重置网络设置 |
-| CS3 升级后 | SSH 中 docker compose 找不到 | 更新 PATH 或使用完整路径 |
-| Windows 11 24H2 | SMB 速度骤降 | 启用 NAS 端 SMB 签名支持 |
-| 任何版本 | crontab 重启后失效 | 写入 /etc/config/crontab 而非系统 crontab |
+| QTS 5.2.2 Build 20241114 | Cannot log in after upgrade | Roll back to 5.2.1 or reset network settings with Qfinder |
+| After the CS3 upgrade | docker compose not found over SSH | Update PATH or use the full path |
+| Windows 11 24H2 | SMB speed drops sharply | Enable SMB signing support on the NAS side |
+| Any version | crontab is lost after reboot | Write to /etc/config/crontab instead of the system crontab |
 
 ---
 
-## 七、日志位置速查
+## 7. Log Location Quick Reference
 
 ```sh
-# 系统主日志
+# Main system log
 tail -100 /var/log/messages
 dmesg | tail -30
 
-# qnap-agent 日志
+# qnap-agent logs
 QPKG_ROOT=$(/sbin/getcfg qnap-agent Install_Path -f /etc/config/qpkg.conf)
 tail -50 ${QPKG_ROOT}/log/watchdog.log
 tail -50 ${QPKG_ROOT}/log/qnap-agent.log
 
-# Docker 日志
-docker logs --tail 100 <容器名>
+# Docker logs
+docker logs --tail 100 <container-name>
 
-# 特定应用日志（通过 QPKG 路径）
-QPKG_NAME="<应用名>"
+# Specific app logs (via the QPKG path)
+QPKG_NAME="<app-name>"
 QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f /etc/config/qpkg.conf)
 ls "${QPKG_ROOT}"/log/ 2>/dev/null
 tail -50 "${QPKG_ROOT}"/log/*.log 2>/dev/null | head -80

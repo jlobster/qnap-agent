@@ -9,20 +9,20 @@ pr_log() {
 
 
 pkg_pre_install() {
-    pr_log "=== 预安装开始 (备份阶段) ==="
+    pr_log "=== Pre-install start (backup phase) ==="
     
     CURRENT_ROOT="${SYS_QPKG_DIR:-$(/sbin/getcfg ${QPKG_NAME} Install_Path -f ${CONF})}"
     if [ -z "${CURRENT_ROOT}" ]; then
         CURRENT_ROOT="/share/CACHEDEV1_DATA/.qpkg/${QPKG_NAME}"
     fi
 
-    # 创建媒体临时目录（实际存储位置在插件目录内）
+    # Create the media temp directory (actual storage is inside the plugin directory)
     mkdir -p "${CURRENT_ROOT}/tmp/picoclaw_media"
-    # 创建软链接：/tmp/picoclaw_media → 插件目录（picoclaw 引擎硬编码写 /tmp/picoclaw_media/）
+    # Create a symlink: /tmp/picoclaw_media -> plugin directory (the picoclaw engine hardcodes writes to /tmp/picoclaw_media/)
     if [ ! -L "/tmp/picoclaw_media" ]; then
         ln -sf "${CURRENT_ROOT}/tmp/picoclaw_media" /tmp/picoclaw_media
     fi
-    # PR_LOG 迁移到插件目录下（通过软链接也可从 /tmp/picoclaw_media/ 访问）
+    # Move PR_LOG into the plugin directory (also reachable via the symlink from /tmp/picoclaw_media/)
     PR_LOG="${CURRENT_ROOT}/tmp/picoclaw_media/qnap-agent-log.txt"
 
     source_dir="${CURRENT_ROOT}/workspace"
@@ -31,36 +31,36 @@ pkg_pre_install() {
     rm -rf "$backup_dir"
     mkdir -p "$backup_dir/identity" "$backup_dir/memory" "$backup_dir/skills"
 
-    pr_log "预安装: 正在扫描用户数据 ${source_dir}..."
+    pr_log "Pre-install: scanning user data in ${source_dir}..."
     
     rescued=0
     if [ -d "$source_dir" ]; then
-        # 备份 .md 身份文件
+        # Back up the .md identity files
         for f in "$source_dir"/*.md; do
             if [ -f "$f" ]; then
                 cp -p "$f" "$backup_dir/identity/" 2>/dev/null
-                pr_log "备份: 已保存身份文件 $(basename $f)"
+                pr_log "Backup: saved identity file $(basename $f)"
                 rescued=1
             fi
         done
         
-        # 备份记忆文件
+        # Back up the memory files
         if [ -d "$source_dir/memory" ]; then
             cp -Rp "$source_dir/memory/." "$backup_dir/memory/" 2>/dev/null
-            pr_log "备份: 已保存 memory 目录"
+            pr_log "Backup: saved memory directory"
             rescued=1
         fi
         
-        # 备份自定义 Skills (排除系统技能)
+        # Back up custom skills (excluding system skills)
         if [ -d "$source_dir/skills" ]; then
             for s in "$source_dir/skills"/*; do
                 if [ -d "$s" ]; then
                     s_name=$(basename "$s")
                     case "$s_name" in
-                        qnap-*) ;; # 跳过系统技能
+                        qnap-*) ;; # skip system skills
                         *) 
                             cp -Rp "$s" "$backup_dir/skills/" 2>/dev/null
-                            pr_log "备份: 已保存技能 $s_name"
+                            pr_log "Backup: saved skill $s_name"
                             rescued=1
                         ;;
                     esac
@@ -70,22 +70,22 @@ pkg_pre_install() {
     fi
 
     if [ "$rescued" -eq 0 ]; then
-        pr_log "预安装: 未发现用户数据 (首次安装或空目录)"
+        pr_log "Pre-install: no user data found (first install or empty directory)"
     fi
-    pr_log "=== 预安装结束 ==="
+    pr_log "=== Pre-install end ==="
 }
 
 # ---------------------------------------------------------------------------
-# 2. 安装阶段 (解压完成后执行)
+# 2. Install phase (runs after extraction)
 # ---------------------------------------------------------------------------
 pkg_install() {
-    pr_log "=== 安装阶段开始 (构建与恢复) ==="
+    pr_log "=== Install phase start (build and restore) ==="
     
     QPKG_ROOT="${SYS_QPKG_DIR:-$(/sbin/getcfg ${QPKG_NAME} Install_Path -f ${CONF})}"
     if [ -z "${QPKG_ROOT}" ]; then
         QPKG_ROOT="/share/CACHEDEV1_DATA/.qpkg/${QPKG_NAME}"
     fi
-    pr_log "安装: 确认安装路径 -> ${QPKG_ROOT}"
+    pr_log "Install: confirmed install path -> ${QPKG_ROOT}"
     
     app_root="${QPKG_ROOT}/workspace"
 
@@ -94,11 +94,11 @@ pkg_install() {
         "${QPKG_ROOT}/run" "${QPKG_ROOT}/log" "${app_root}/scripts" "${app_root}/tools" \
         "${QPKG_ROOT}/tmp/picoclaw_media"
 
-    # 确保软链接存在（安装后路径可能与预安装阶段不同）
+    # Make sure the symlink exists (the path after install may differ from the pre-install phase)
     if [ ! -L "/tmp/picoclaw_media" ]; then
         ln -sf "${QPKG_ROOT}/tmp/picoclaw_media" /tmp/picoclaw_media
     fi
-    # 更新 PR_LOG 为安装后的最终路径
+    # Update PR_LOG to the final post-install path
     PR_LOG="${QPKG_ROOT}/tmp/picoclaw_media/qnap-agent-log.txt"
 
     chmod 0755 "${QPKG_ROOT}/picoclaw" 2>/dev/null || true
@@ -107,60 +107,60 @@ pkg_install() {
     chmod 0755 "${QPKG_ROOT}/init-system.sh"
     chmod 0755 "${QPKG_ROOT}/watchdog.sh"
 
-    pr_log "安装: 正在从备份区恢复用户数据..."
+    pr_log "Install: restoring user data from the backup area..."
     restore_dir="/tmp/qnap-agent-preserve"
     if [ -d "$restore_dir" ]; then
         for f in "$restore_dir/identity"/*.md; do
             if [ -f "$f" ]; then
                 fname=$(basename "$f")
                 cp -p "$f" "${app_root}/${fname}"
-                pr_log "恢复: 已用用户版本覆盖新默认文件: ${fname}"
+                pr_log "Restore: overwrote the new default file with the user's version: ${fname}"
             fi
         done
         if [ -d "$restore_dir/memory" ]; then
             cp -Rp "$restore_dir/memory/." "${app_root}/memory/"
-            pr_log "恢复: 已恢复 memory 目录"
+            pr_log "Restore: memory directory restored"
         fi
-        # 恢复自定义 Skills
+        # Restore custom skills
         if [ -d "$restore_dir/skills" ]; then
             cp -Rp "$restore_dir/skills/." "${app_root}/skills/"
-            pr_log "恢复: 已恢复自定义技能"
+            pr_log "Restore: custom skills restored"
         fi
         rm -rf "$restore_dir"
     else
-        pr_log "安装: 未发现备份数据 (确认为首次安装)"
+        pr_log "Install: no backup data found (confirmed first install)"
     fi
 
-    # 4. 基础配置生成
+    # 4. Generate the base config
     cfg="${app_root}/config.json"
     if [ ! -f "$cfg" ]; then
         if [ -f "${QPKG_ROOT}/config/config.json.tpl" ]; then
-            pr_log "安装: 正在生成 config.json..."
+            pr_log "Install: generating config.json..."
             cp "${QPKG_ROOT}/config/config.json.tpl" "${cfg}"
             sed "s#__QPKG_ROOT__#${QPKG_ROOT}#g" "${cfg}" > "${cfg}.tmp" && mv "${cfg}.tmp" "${cfg}"
-            pr_log "安装: 配置文件已生成."
+            pr_log "Install: config file generated."
         else
-            pr_log "安装: 警告! 模板文件不存在: ${QPKG_ROOT}/config/config.json.tpl，config.json 未生成!"
+            pr_log "Install: WARNING! Template file does not exist: ${QPKG_ROOT}/config/config.json.tpl, config.json was not generated!"
         fi
     else
-        pr_log "安装: 发现现有 config.json，予以保留."
+        pr_log "Install: existing config.json found, keeping it."
     fi
 
-    # 5. 执行初始化 (onboard) & 生成元数据
+    # 5. Run initialization (onboard) and generate metadata
     run_picoclaw_onboard_if_needed "${QPKG_ROOT}"
     repair_qnap_skill_metadata "${QPKG_ROOT}"
 
-    # 6. DEBUG: dump 最终 workspace 结构
-    pr_log "安装: [DEBUG] === 安装完成后 ${QPKG_ROOT}/workspace 完整目录树 ==="
+    # 6. DEBUG: dump the final workspace structure
+    pr_log "Install: [DEBUG] === Full directory tree of ${QPKG_ROOT}/workspace after install ==="
     find "${QPKG_ROOT}/workspace" -maxdepth 4 2>/dev/null | while read -r line; do
-        pr_log "安装: [DEBUG]   ${line}"
+        pr_log "Install: [DEBUG]   ${line}"
     done
     
-    pr_log "=== 安装阶段结束 ==="
+    pr_log "=== Install phase end ==="
 }
 
 # ---------------------------------------------------------------------------
-# 辅助：首次运行初始化
+# Helper: first-run initialization
 # ---------------------------------------------------------------------------
 run_picoclaw_onboard_if_needed() {
     QPKG_ROOT="$1"
@@ -169,58 +169,58 @@ run_picoclaw_onboard_if_needed() {
     picoclaw_bin="${QPKG_ROOT}/picoclaw"
 
     if [ -f "${onboard_marker}" ]; then
-        pr_log "初始化: 发现标记文件，跳过 onboard."
+        pr_log "Init: marker file found, skipping onboard."
         return 0
     fi
 
     if [ ! -f "${picoclaw_bin}" ]; then
-        pr_log "初始化: 未找到二进制文件 ${picoclaw_bin}，跳过."
+        pr_log "Init: binary ${picoclaw_bin} not found, skipping."
         return 1
     fi
 
-    # 使用隔离的临时 HOME，避免污染 /root 或安装目录
+    # Use an isolated temporary HOME to avoid polluting /root or the install directory
     onboard_tmp=$(mktemp -d /tmp/picoclaw-onboard-XXXXXX)
-    pr_log "初始化: 临时 HOME = ${onboard_tmp}"
-    pr_log "初始化: 正在执行 picoclaw onboard..."
+    pr_log "Init: temporary HOME = ${onboard_tmp}"
+    pr_log "Init: running picoclaw onboard..."
 
-    # 记录 onboard 前 workspace 状态
-    pr_log "初始化: [DEBUG] === onboard 前 ${app_root} 内容 ==="
+    # Record the workspace state before onboard
+    pr_log "Init: [DEBUG] === Contents of ${app_root} before onboard ==="
     find "${app_root}" -maxdepth 3 2>/dev/null | while read -r line; do
-        pr_log "初始化: [DEBUG]   ${line}"
+        pr_log "Init: [DEBUG]   ${line}"
     done
 
     HOME="${onboard_tmp}" "${picoclaw_bin}" onboard >> ${QPKG_ROOT}/log/qnap-agent-init.log 2>&1
     rc=$?
 
-    pr_log "初始化: onboard 退出码 = ${rc}"
+    pr_log "Init: onboard exit code = ${rc}"
 
-    # ── 详细 dump：onboard 在临时 HOME 中创建了什么 ──
-    pr_log "初始化: [DEBUG] === onboard 后临时 HOME 完整目录树 ==="
+    # -- Detailed dump: what onboard created in the temporary HOME --
+    pr_log "Init: [DEBUG] === Full directory tree of the temporary HOME after onboard ==="
     find "${onboard_tmp}" 2>/dev/null | while read -r line; do
-        pr_log "初始化: [DEBUG]   ${line}"
+        pr_log "Init: [DEBUG]   ${line}"
     done
 
-    # ── 详细 dump：onboard 后 workspace 变化 ──
-    pr_log "初始化: [DEBUG] === onboard 后 ${app_root} 内容 ==="
+    # -- Detailed dump: workspace changes after onboard --
+    pr_log "Init: [DEBUG] === Contents of ${app_root} after onboard ==="
     find "${app_root}" -maxdepth 3 2>/dev/null | while read -r line; do
-        pr_log "初始化: [DEBUG]   ${line}"
+        pr_log "Init: [DEBUG]   ${line}"
     done
 
-    # ── 检查 /root 是否被污染 ──
-    pr_log "初始化: [DEBUG] === /root 下新增内容检查 ==="
+    # -- Check whether /root was polluted --
+    pr_log "Init: [DEBUG] === Check for new content under /root ==="
     for chk in /root/.picoclaw /root/workspace /root/.config; do
         if [ -e "$chk" ]; then
-            pr_log "初始化: [DEBUG]   发现: ${chk}"
+            pr_log "Init: [DEBUG]   found: ${chk}"
             find "$chk" -maxdepth 2 2>/dev/null | while read -r line; do
-                pr_log "初始化: [DEBUG]     ${line}"
+                pr_log "Init: [DEBUG]     ${line}"
             done
         fi
     done
 
     if [ $rc -eq 0 ]; then
-        pr_log "初始化: onboard 成功，正在检查生成的技能..."
+        pr_log "Init: onboard succeeded, checking the generated skills..."
 
-        # 搜索 picoclaw 在临时 HOME 中创建的 skills 目录
+        # Search for the skills directory picoclaw created in the temporary HOME
         src_skills=""
         for candidate in \
             "${onboard_tmp}/.picoclaw/workspace/skills" \
@@ -236,27 +236,27 @@ run_picoclaw_onboard_if_needed() {
         if [ -n "$src_skills" ]; then
             mkdir -p "${app_root}/skills"
             cp -Rp "$src_skills/." "${app_root}/skills/" 2>/dev/null
-            pr_log "初始化: 已从 ${src_skills} 导入技能"
+            pr_log "Init: imported skills from ${src_skills}"
         else
-            pr_log "初始化: 未找到 skills 目录（可能为正常情况）"
+            pr_log "Init: skills directory not found (may be normal)"
         fi
 
         mkdir -p "${app_root}/state"
         echo "${QPKG_VER:-unknown}" > "${onboard_marker}"
-        pr_log "初始化: 完成."
+        pr_log "Init: done."
     else
-        pr_log "初始化: 失败 (代码=${rc})"
+        pr_log "Init: failed (code=${rc})"
     fi
 
-    # 无论成功失败，都清理临时目录
+    # Clean up the temporary directory whether or not it succeeded
     rm -rf "${onboard_tmp}"
-    pr_log "初始化: 已清理临时目录 ${onboard_tmp}"
+    pr_log "Init: temporary directory removed ${onboard_tmp}"
 
-    # 清理 /root 下可能被 picoclaw 创建的残留
+    # Clean up leftovers picoclaw may have created under /root
     for leftover in /root/.picoclaw /root/workspace; do
         if [ -e "$leftover" ]; then
             rm -rf "$leftover"
-            pr_log "初始化: 已清理残留目录 ${leftover}"
+            pr_log "Init: removed leftover directory ${leftover}"
         fi
     done
 
@@ -264,7 +264,7 @@ run_picoclaw_onboard_if_needed() {
 }
 
 # ---------------------------------------------------------------------------
-# 辅助：生成元数据
+# Helper: generate metadata
 # ---------------------------------------------------------------------------
 repair_qnap_skill_metadata() {
     QPKG_ROOT="$1"
@@ -277,7 +277,7 @@ repair_qnap_skill_metadata() {
         meta="${skill_dir}/.skill-origin.json"
         if [ ! -f "${meta}" ]; then
             skill_name=$(basename "${skill_dir}")
-            # 从 SKILL.md frontmatter 提取 description 首行
+            # Extract the first line of description from the SKILL.md frontmatter
             skill_desc=$(sed -n '/^description:/{ s/^description:[[:space:]]*"//; p; q; }' "${skill_dir}/SKILL.md" 2>/dev/null)
             skill_desc=$(echo "${skill_desc}" | sed 's/",$//')
             cat > "${meta}" << EOF
@@ -294,24 +294,24 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# 3. 安装后处理
+# 3. Post-install handling
 # ---------------------------------------------------------------------------
 pkg_post_install() {
-    pr_log "=== 安装后处理开始 ==="
+    pr_log "=== Post-install handling start ==="
     QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f ${CONF})
     
     ln -sf "${QPKG_ROOT}/qnap-agent.sh" /etc/init.d/qnap-agent 2>/dev/null || true
-    pr_log "安装后: 启动脚本已链接."
+    pr_log "Post-install: startup script linked."
     
     if [ -f "${QPKG_ROOT}/init-system.sh" ]; then
         "${QPKG_ROOT}/init-system.sh" >> ${QPKG_ROOT}/log/qnap-agent-init.log 2>&1 &
-        pr_log "安装后: 系统初始化脚本已在后台运行."
+        pr_log "Post-install: system initialization script is running in the background."
     fi
-    pr_log "=== 安装后处理结束 ==="
+    pr_log "=== Post-install handling end ==="
 }
 
 pkg_pre_remove() {
-    pr_log "卸载前: 正在停止服务..."
+    pr_log "Pre-uninstall: stopping service..."
     QPKG_ROOT=$(/sbin/getcfg ${QPKG_NAME} Install_Path -f ${CONF})
     "${QPKG_ROOT}/qnap-agent.sh" stop 2>/dev/null || true
     rm -f /etc/init.d/qnap-agent 2>/dev/null || true
@@ -320,5 +320,5 @@ pkg_pre_remove() {
 pkg_remove() {
     rm -f /etc/init.d/qnap-agent 2>/dev/null || true
     rm -rf /tmp/qnap-agent-preserve 2>/dev/null || true
-    pr_log "卸载: 清理完成."
+    pr_log "Uninstall: cleanup complete."
 }
